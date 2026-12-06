@@ -17,7 +17,7 @@ class Recorder:
     def __init__(self, fail=None, gate=None):
         self.calls, self.fail, self.gate, self.running, self.peak = [], fail, gate, 0, 0
 
-    async def execute(self, user_id, session_id, user_message, reply):
+    async def execute(self, user_id, session_id, user_message, reply, signals=()):
         self.running += 1
         self.peak = max(self.peak, self.running)
         try:
@@ -150,3 +150,40 @@ async def test_queued_tasks_per_user_are_bounded_and_the_oldest_is_dropped():
 
 async def test_provider_none_wires_no_extraction(app):
     assert app.chat_service._extraction is None  # noqa: SLF001
+
+
+async def test_signals_of_the_turn_are_loaded_and_passed_to_the_extractor():
+    seen = []
+
+    class Capturing(Recorder):
+        async def execute(self, user_id, session_id, user_message, reply, signals=()):
+            seen.append(list(signals))
+
+    class Feedback:
+        async def list_for_turn(self, user_id, session_id, turn_id):
+            return [f"signal-{user_id}-{session_id}-{turn_id}"]
+
+    extraction = TurnExtraction(Capturing(), feedback=Feedback())
+    extraction.schedule("u1", "s1", "m", "r", turn_id="t1")
+    extraction.schedule("u1", "s1", "m", "r")
+    await extraction.drain()
+
+    assert sorted(seen, key=len) == [[], ["signal-u1-s1-t1"]]
+
+
+async def test_a_failing_signal_lookup_still_runs_the_extraction_without_signals():
+    seen = []
+
+    class Capturing(Recorder):
+        async def execute(self, user_id, session_id, user_message, reply, signals=()):
+            seen.append(list(signals))
+
+    class Broken:
+        async def list_for_turn(self, user_id, session_id, turn_id):
+            raise RuntimeError("db down")
+
+    extraction = TurnExtraction(Capturing(), feedback=Broken())
+    extraction.schedule("u1", "s1", "m", "r", turn_id="t1")
+    await extraction.drain()
+
+    assert seen == [[]]

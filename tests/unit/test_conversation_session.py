@@ -11,7 +11,12 @@ T0 = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 def turn(text: str = "hi", minutes: int = 0) -> Turn:
-    return Turn(user_message=text, reply=f"re: {text}", created_at=T0 + timedelta(minutes=minutes))
+    return Turn(
+        user_message=text,
+        reply=f"re: {text}",
+        created_at=T0 + timedelta(minutes=minutes),
+        id=f"t-{text}",
+    )
 
 
 def test_start_gives_an_empty_session_for_the_user():
@@ -38,7 +43,7 @@ def test_blank_ids_are_rejected(user_id, session_id):
 @pytest.mark.parametrize("message, reply", [("", "ok"), (" ", "ok"), ("hi", ""), ("hi", "\n")])
 def test_blank_turn_text_is_rejected(message, reply):
     with pytest.raises(DomainError):
-        Turn(user_message=message, reply=reply, created_at=T0)
+        Turn(user_message=message, reply=reply, created_at=T0, id="t1")
 
 
 @pytest.mark.parametrize(
@@ -48,7 +53,7 @@ def test_non_utc_times_are_rejected(when):
     with pytest.raises(DomainError):
         Session.start("u1", "s1", when)
     with pytest.raises(DomainError):
-        Turn(user_message="hi", reply="ok", created_at=when)
+        Turn(user_message="hi", reply="ok", created_at=when, id="t1")
 
 
 def test_session_turns_must_be_a_tuple_of_turns():

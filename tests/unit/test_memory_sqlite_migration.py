@@ -244,4 +244,4 @@ def test_a_v3_database_gets_the_narrow_fts_update_trigger_at_v4(tmp_path):
     SqliteVectorIndex(path).close()
 
     assert "UPDATE OF content, tags" in _update_trigger_sql(path)
-    assert _user_version(path) == 4
+    assert _user_version(path) == CURRENT_VERSION

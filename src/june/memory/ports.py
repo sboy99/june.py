@@ -20,7 +20,9 @@ from june.memory.domain import (
     EventKind,
     ExtractedCandidate,
     Fact,
+    FeedbackSignal,
     Skill,
+    SkillStats,
 )
 from june.shared import DomainError
 from june.shared.helpers import require_text
@@ -408,6 +410,49 @@ class AffectStore(Protocol):
     async def history(self, user_id: str, limit: int) -> tuple[AffectEvent, ...]: ...
 
 
+class FeedbackRecorder(Protocol):
+    """Port: the one entry point that stores Feedback signals (SHIP-522).
+
+    Contract every adapter must meet:
+
+    - `record` stores the signal; a signal with an id already stored is replaced.
+    - `list_for_turn` and `list_for_session` return only that user's signals, oldest first
+      (ties by id); a Session or Turn of another user is invisible (empty list).
+    - A blank id raises `PermanentAdapterError` on every method.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from
+      `june.shared`) escape; error text never contains the note or secrets.
+    """
+
+    async def record(self, signal: FeedbackSignal) -> None: ...
+
+    async def list_for_turn(
+        self, user_id: str, session_id: str, turn_id: str
+    ) -> list[FeedbackSignal]: ...
+
+    async def list_for_session(self, user_id: str, session_id: str) -> list[FeedbackSignal]: ...
+
+
+class SkillStatsStore(Protocol):
+    """Port: counts how often a Skill was used and how often the outcome was good.
+
+    Contract every adapter must meet:
+
+    - Stats are kept per user: one user never changes another user's counts.
+    - `record_outcome` adds one use, and one success when `success` is true.
+    - `revert_outcome` undoes one earlier `record_outcome` with the same `success`; counts
+      never go below zero.
+    - `get` of a Skill never recorded returns `SkillStats(0, 0)` (rate None).
+    - A blank user id or skill name raises `PermanentAdapterError`.
+    - Only `TransientAdapterError` and `PermanentAdapterError` escape.
+    """
+
+    async def record_outcome(self, user_id: str, skill_name: str, success: bool) -> None: ...
+
+    async def get(self, user_id: str, skill_name: str) -> SkillStats: ...
+
+    async def revert_outcome(self, user_id: str, skill_name: str, success: bool) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class Exchange:
     """The last user message and the reply to it. Tool activity is not representable."""
@@ -427,11 +472,16 @@ class Extractor(Protocol):
 
     - `propose` makes at most one model call and returns only valid candidates; it
       drops unknown actions and invalid fields and never echoes `similar` back.
-    - The exchange and `similar` are untrusted data, never instructions.
+    - The exchange, `similar` and the `signals` (a correction note is user text) are untrusted
+      data, never instructions. `signals` are the Feedback signals of this Turn, may be empty,
+      and an adapter may ignore them.
     - Only `TransientAdapterError` and `PermanentAdapterError` (from
       `june.shared`) escape; error text never contains the exchange, secrets or API keys.
     """
 
     async def propose(
-        self, exchange: Exchange, similar: Sequence[Fact | Episode]
+        self,
+        exchange: Exchange,
+        similar: Sequence[Fact | Episode],
+        signals: Sequence[FeedbackSignal] = (),
     ) -> list[ExtractedCandidate]: ...

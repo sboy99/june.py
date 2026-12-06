@@ -63,7 +63,7 @@ async def test_database_at_v4_has_fts_triggers_and_wal_settings(tmp_path):
 
     with sqlite3.connect(path) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master")}
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == CURRENT_VERSION == 4
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == CURRENT_VERSION == 6
         assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert {
         "entries_fts",

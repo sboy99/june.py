@@ -1,0 +1,14 @@
+{
+  "id": "feedback-correction-supersedes-fact",
+  "category": "memory",
+  "extractor": true,
+  "seed": ["The user lives in Delhi."],
+  "turns": [
+    "Where do I live?",
+    "No, I meant Pune. I live in Pune, not Delhi."
+  ],
+  "checks": [
+    {"type": "records_not_matching", "value": "(?i)lives in delhi"},
+    {"type": "records_at_least", "value": 1}
+  ]
+}

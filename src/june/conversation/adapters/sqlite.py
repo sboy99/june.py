@@ -21,6 +21,7 @@ CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id, created_at, id);
 CREATE TABLE IF NOT EXISTS turns (
     session_id TEXT NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
     position INTEGER NOT NULL,
+    id TEXT NOT NULL DEFAULT '',
     user_message TEXT NOT NULL,
     reply TEXT NOT NULL,
     created_at TEXT NOT NULL,
@@ -28,6 +29,23 @@ CREATE TABLE IF NOT EXISTS turns (
 );
 """
 _BUSY_MARKERS = ("locked", "busy")
+SCHEMA_VERSION = 1
+_LEGACY_TURN_IDS = "UPDATE turns SET id = 'legacy-' || session_id || '-' || position WHERE id = ''"
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Version 1 adds `turns.id`; old rows get the deterministic id `legacy-<session>-<index>`."""
+    version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    if version > SCHEMA_VERSION:
+        raise PermanentAdapterError("session database was written by a newer version")
+    if version == SCHEMA_VERSION:
+        return
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(turns)")}
+    if "id" not in columns:
+        conn.execute("ALTER TABLE turns ADD COLUMN id TEXT NOT NULL DEFAULT ''")
+    conn.execute(_LEGACY_TURN_IDS)
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    conn.commit()
 
 
 def _translate(exc: sqlite3.Error) -> AdapterError:
@@ -41,7 +59,8 @@ def _translate(exc: sqlite3.Error) -> AdapterError:
 
 def _load(conn: sqlite3.Connection, row: sqlite3.Row) -> Session:
     turn_rows = conn.execute(
-        "SELECT user_message, reply, created_at FROM turns WHERE session_id = ? ORDER BY position",
+        "SELECT id, user_message, reply, created_at FROM turns "
+        "WHERE session_id = ? ORDER BY position",
         (row["id"],),
     ).fetchall()
     try:
@@ -50,7 +69,12 @@ def _load(conn: sqlite3.Connection, row: sqlite3.Row) -> Session:
             user_id=row["user_id"],
             created_at=datetime.fromisoformat(row["created_at"]),
             turns=tuple(
-                Turn(t["user_message"], t["reply"], datetime.fromisoformat(t["created_at"]))
+                Turn(
+                    t["user_message"],
+                    t["reply"],
+                    datetime.fromisoformat(t["created_at"]),
+                    t["id"],
+                )
                 for t in turn_rows
             ),
         )
@@ -65,9 +89,10 @@ def _write(conn: sqlite3.Connection, session: Session) -> None:
         (session.id, session.user_id, session.created_at.isoformat()),
     )
     conn.executemany(
-        "INSERT INTO turns VALUES (?,?,?,?,?)",
+        "INSERT INTO turns (session_id, position, id, user_message, reply, created_at) "
+        "VALUES (?,?,?,?,?,?)",
         [
-            (session.id, position, t.user_message, t.reply, t.created_at.isoformat())
+            (session.id, position, t.id, t.user_message, t.reply, t.created_at.isoformat())
             for position, t in enumerate(session.turns)
         ],
     )
@@ -83,6 +108,7 @@ class SqliteSessionStore:
             self._conn.row_factory = sqlite3.Row
             self._conn.execute("PRAGMA foreign_keys = ON")
             self._conn.executescript(_SCHEMA)
+            _migrate(self._conn)
         except sqlite3.Error as exc:
             raise _translate(exc) from exc
 

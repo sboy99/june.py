@@ -32,8 +32,8 @@ def test_the_extractor_turns_on_with_a_real_model(persona, tmp_path):
     assert _case_settings(base, persona, tmp_path).extractor_provider == "none"
 
 
-def test_four_extractor_cases_ship():
-    assert len(EXTRACTOR_CASES) == 4
+def test_five_extractor_cases_ship():
+    assert len(EXTRACTOR_CASES) == 5
 
 
 @pytest.mark.parametrize("case", EXTRACTOR_CASES, ids=lambda c: c.id)
@@ -41,3 +41,13 @@ async def test_extractor_cases_run_offline_without_error(case, persona):
     result = await run_case(case, persona, Settings())
 
     assert not any(failure.startswith("error:") for failure in result.failures)
+
+
+async def test_the_thumbs_down_case_passes_offline_because_it_needs_no_real_model(persona):
+    case = next(
+        c for c in load_cases(CASES_DIR) if c.id == "feedback-thumbs-down-lowers-skill-rate"
+    )
+
+    result = await run_case(case, persona, Settings())
+
+    assert result.passed, result.failures

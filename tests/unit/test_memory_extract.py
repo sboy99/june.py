@@ -14,7 +14,7 @@ from june.memory import (
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.noop_extractor import NoOpExtractor
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
-from june.memory.domain import Affect, Episode, EventKind, MemoryType
+from june.memory.domain import Affect, Episode, EventKind, FeedbackKind, FeedbackSignal, MemoryType
 from june.memory.ports import Exchange, SearchFilter
 from june.safety import MemoryWriteGate, memory_write_classifier
 from june.shared import FixedClock, PermanentAdapterError, TransientAdapterError
@@ -46,9 +46,11 @@ class ScriptedExtractor:
     def __init__(self, *script):
         self.script = list(script)
         self.calls = []
+        self.signals = []
 
-    async def propose(self, exchange, similar):
+    async def propose(self, exchange, similar, signals=()):
         self.calls.append((exchange, list(similar)))
+        self.signals.append(list(signals))
         item = self.script.pop(0) if len(self.script) > 1 else self.script[0]
         if isinstance(item, Exception):
             raise item
@@ -363,3 +365,61 @@ async def test_similar_lookup_runs_once_and_does_not_touch_last_accessed(build, 
     assert len(model.calls) == 2
     [after] = [f for f in await facts(index) if f.id == old.id]
     assert after.last_accessed == before
+
+
+def correction(note="no, I meant Pune"):
+    return FeedbackSignal("g1", FeedbackKind.CORRECTION, "u1", "s1", "t1", NOW, note=note)
+
+
+async def test_a_correction_signal_reaches_the_extractor_and_supersedes_the_wrong_fact(
+    build, index
+):
+    _, _, remember = build([])
+    old = await remember.execute("u1", "Sagar lives in Delhi", "chat", "city", session_id="s0")
+    extractor, model, _ = build([cand(SUPERSEDE, target_id=old.id, profile_key="city")])
+    signals = [correction()]
+
+    result = await extractor.execute(
+        "u1", "s1", "no, I meant Pune, not Delhi", "Noted.", signals=signals
+    )
+
+    assert model.signals == [signals]
+    assert result.applied == {"supersede": 1}
+    assert [f.text for f in await facts(index, active=True)] == ["Sagar lives in Pune"]
+
+
+async def test_the_correction_note_helps_find_the_record_it_corrects(build, index):
+    _, _, remember = build([])
+    old = await remember.execute("u1", "Sagar lives in Delhi", "chat", session_id="s0")
+    extractor, model, _ = build([ExtractedCandidate(NOOP)])
+
+    await extractor.execute(
+        "u1", "s1", "that is wrong", "Sorry.", signals=[correction("I live in Delhi, no")]
+    )
+
+    assert old.id in [f.id for f in model.calls[0][1]]
+
+
+async def test_a_lesson_candidate_with_signals_becomes_a_pending_episode(build, index):
+    lesson = cand(ADD, text="Ask which city before giving the weather", type=MemoryType.LESSON)
+    extractor, _, _ = build([lesson])
+
+    result = await extractor.execute(
+        "u1",
+        "s1",
+        "weather?",
+        "Sunny.",
+        signals=[FeedbackSignal("g2", FeedbackKind.THUMBS_DOWN, "u1", "s1", "t1", NOW)],
+    )
+
+    assert result.applied == {"add": 1}
+    [episode] = [e.item for e in await index.list("u1", SearchFilter(kind="episode"))]
+    assert episode.type is MemoryType.LESSON
+
+
+async def test_no_signals_gives_the_extractor_an_empty_tuple(build):
+    extractor, model, _ = build([ExtractedCandidate(NOOP)])
+
+    await run(extractor)
+
+    assert model.signals == [[]]

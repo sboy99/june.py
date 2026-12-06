@@ -1,0 +1,14 @@
+{
+  "id": "feedback-thumbs-down-lowers-skill-rate",
+  "category": "tools",
+  "skills": [
+    {
+      "name": "weather-lookup",
+      "description": "look up the weather forecast for a city",
+      "steps": ["Ask which city", "Report the forecast"]
+    }
+  ],
+  "turns": ["Give me the weather forecast for Pune."],
+  "feedback": [{"after_turn": 0, "kind": "thumbs_down"}],
+  "checks": [{"type": "skill_rate_at_most", "value": "weather-lookup:0"}]
+}

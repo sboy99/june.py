@@ -55,6 +55,15 @@ Checks run against the last reply; tool checks cover the whole case.
 
 A tool counts as called when it ran. A call refused by the Tool gate never runs.
 
+## Feedback cases
+
+A case may seed Skills (`"skills": [{"name", "description", "steps"}]`) and give feedback after a
+turn (`"feedback": [{"after_turn": 0, "kind": "thumbs_down"}]`, kinds `thumbs_up`, `thumbs_down`,
+`correction`). The check `skill_rate_at_most` (value `<skill name>:<percent>`) passes when the
+Skill's success rate is at most that percent; a Skill with no recorded use fails it. The shipped
+cases are a thumbs-down lowering a Skill's rate (runs offline) and a correction superseding the
+wrong Fact (needs the extractor and a real model).
+
 ## Memory extractor cases
 
 Cases with `"extractor": true` run with the Memory extractor on (`JUNE_EXTRACTOR_PROVIDER=openai`,

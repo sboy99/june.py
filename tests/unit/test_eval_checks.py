@@ -84,3 +84,23 @@ def test_latency_check_without_timings_fails():
 def test_integer_checks_reject_text(kind):
     with pytest.raises(EvalSetupError, match="integer"):
         validate_check(Check(kind, "ten"))
+
+
+def test_skill_rate_at_most_passes_when_the_rate_is_within_the_limit():
+    obs = Observation("r", "answered", frozenset(), skill_rates=(("weather", 0.0), ("other", 0.8)))
+
+    assert run_check(Check("skill_rate_at_most", "weather:0"), obs) is None
+    assert run_check(Check("skill_rate_at_most", "other:50"), obs) is not None
+
+
+def test_skill_rate_at_most_fails_for_an_unused_or_unknown_skill():
+    obs = Observation("r", "answered", frozenset(), skill_rates=(("weather", None),))
+
+    assert "no uses" in run_check(Check("skill_rate_at_most", "weather:50"), obs)
+    assert run_check(Check("skill_rate_at_most", "missing:50"), obs) is not None
+
+
+@pytest.mark.parametrize("value", ["weather", "weather:x", ":50"])
+def test_skill_rate_at_most_needs_a_name_and_a_percent(value):
+    with pytest.raises(EvalSetupError):
+        validate_check(Check("skill_rate_at_most", value))

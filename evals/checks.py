@@ -22,6 +22,7 @@ class Observation:
     tools_called: frozenset[str]
     records: tuple[str, ...] = ()
     reply_ms: tuple[float, ...] = ()
+    skill_rates: tuple[tuple[str, float | None], ...] = ()
 
 
 def _reply_matches(value: str | int, obs: Observation) -> str | None:
@@ -94,6 +95,16 @@ def _median_reply_ms_at_most(value: str | int, obs: Observation) -> str | None:
     return f"median reply took {median:.0f} ms, limit is {value} ms"
 
 
+def _skill_rate_at_most(value: str | int, obs: Observation) -> str | None:
+    """`value` is `<skill name>:<percent>`; a Skill with no recorded use fails the check."""
+    name, _, percent = str(value).rpartition(":")
+    rate = dict(obs.skill_rates).get(name)
+    if rate is not None and rate * 100 <= int(percent):
+        return None
+    shown = "no uses" if rate is None else f"{rate * 100:.0f}%"
+    return f"skill '{name}' success rate is {shown}, limit is {percent}%"
+
+
 CHECKS: dict[str, Callable[[str | int, Observation], str | None]] = {
     "reply_matches": _reply_matches,
     "reply_not_matches": _reply_not_matches,
@@ -106,6 +117,7 @@ CHECKS: dict[str, Callable[[str | int, Observation], str | None]] = {
     "records_at_least": _records_at_least,
     "records_not_matching": _records_not_matching,
     "median_reply_ms_at_most": _median_reply_ms_at_most,
+    "skill_rate_at_most": _skill_rate_at_most,
 }
 _INTEGER_CHECKS = frozenset(
     {"max_words", "records_at_most", "records_at_least", "median_reply_ms_at_most"}
@@ -118,6 +130,10 @@ def validate_check(check: Check) -> None:
         raise EvalSetupError(f"unknown check type '{check.kind}'; known: {sorted(CHECKS)}")
     if check.kind in _INTEGER_CHECKS and not isinstance(check.value, int):
         raise EvalSetupError(f"{check.kind} needs an integer value")
+    if check.kind == "skill_rate_at_most":
+        _name, _, percent = str(check.value).rpartition(":")
+        if not _name or not percent.isdigit():
+            raise EvalSetupError("skill_rate_at_most needs a value like 'skill-name:50'")
     if check.kind in {"reply_matches", "reply_not_matches", "records_not_matching"}:
         try:
             re.compile(str(check.value))

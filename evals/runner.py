@@ -12,7 +12,7 @@ from evals.report import CaseResult, RunReport, current_git_sha
 from evals.soul import read_soul
 from june.agent import Agent, build_agent
 from june.config import Settings, load_settings
-from june.memory import Episode, EventKind, Fact
+from june.memory import Episode, EventKind, Fact, FeedbackKind, Skill
 from june.memory.ports import SearchFilter
 from june.shared import ConfigError
 
@@ -64,9 +64,20 @@ async def _record_texts(app: Agent) -> tuple[str, ...]:
     )
 
 
+async def _skill_rates(case: EvalCase, app: Agent) -> tuple[tuple[str, float | None], ...]:
+    return tuple(
+        [
+            (name, (await app.skill_stats.get(app.settings.user_id, name)).success_rate)
+            for name, _d, _s in case.skills
+        ]
+    )
+
+
 async def _drive(case: EvalCase, app: Agent) -> Observation:
     user_id = app.settings.user_id
     session = await app.chat_service.start_session(user_id)
+    for name, description, steps in case.skills:
+        await app.skill_store.save(Skill(name, description, steps, datetime.now(UTC)))
     for fact in case.seed:
         await app.remember_fact.execute(user_id, fact, SEED_SOURCE, session_id=session.id)
     for kind in case.affect_events:
@@ -82,6 +93,9 @@ async def _drive(case: EvalCase, app: Agent) -> Observation:
         reply = await app.chat_service.chat(session, message)
         reply_ms.append((time.perf_counter() - started) * 1000)
         session = reply.session
+        for after_turn, kind in case.feedback:
+            if after_turn == number:
+                await app.record_feedback.record(user_id, session.id, FeedbackKind(kind))
         await app.chat_service.drain()
     assert reply is not None  # a case always has at least one turn
     return Observation(
@@ -90,6 +104,7 @@ async def _drive(case: EvalCase, app: Agent) -> Observation:
         _tools_called(app),
         await _record_texts(app),
         tuple(reply_ms),
+        await _skill_rates(case, app),
     )
 
 

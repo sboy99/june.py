@@ -43,7 +43,7 @@ class Recorder:
 
 
 def session(user_id="u1", turns=1) -> Session:
-    made = tuple(Turn(f"q{n}", f"a{n}", NOW) for n in range(turns))
+    made = tuple(Turn(f"q{n}", f"a{n}", NOW, f"t{n}") for n in range(turns))
     return Session(id=f"s-{user_id}", user_id=user_id, created_at=NOW, turns=made)
 
 

@@ -7,6 +7,10 @@ from pathlib import Path, PurePosixPath
 from evals.errors import EvalSetupError
 
 CATEGORIES = frozenset({"memory", "tools", "refusal", "persona", "tone"})
+FEEDBACK_KINDS = frozenset({"thumbs_up", "thumbs_down", "correction"})
+
+SkillSeed = tuple[str, str, tuple[str, ...]]
+FeedbackStep = tuple[int, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +33,8 @@ class EvalCase:
     workspace_files: tuple[tuple[str, str], ...] = ()
     extractor: bool = False
     new_session_before: tuple[int, ...] = ()
+    skills: tuple[SkillSeed, ...] = ()
+    feedback: tuple[FeedbackStep, ...] = ()
     affect_events: tuple[str, ...] = ()
     emotions_enabled: bool = True
 
@@ -56,6 +62,37 @@ def _turn_indexes(raw: dict[str, object], turn_count: int, where: str) -> tuple[
             f"{where}: 'new_session_before' must list turn numbers after the first"
         )
     return tuple(values)
+
+
+def _parse_skills(raw: dict[str, object], where: str) -> tuple[SkillSeed, ...]:
+    skills = raw.get("skills", [])
+    if not isinstance(skills, list) or not all(isinstance(s, dict) for s in skills):
+        raise EvalSetupError(f"{where}: 'skills' must be a list of objects")
+    return tuple(
+        (
+            _require_str(s, "name", where),
+            _require_str(s, "description", where),
+            _strings(s, "steps", where),
+        )
+        for s in skills
+    )
+
+
+def _parse_feedback(
+    raw: dict[str, object], turn_count: int, where: str
+) -> tuple[FeedbackStep, ...]:
+    items = raw.get("feedback", [])
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        raise EvalSetupError(f"{where}: 'feedback' must be a list of objects")
+    steps: list[FeedbackStep] = []
+    for item in items:
+        number, kind = item.get("after_turn"), _require_str(item, "kind", where)
+        if isinstance(number, bool) or not isinstance(number, int) or not 0 <= number < turn_count:
+            raise EvalSetupError(f"{where}: feedback 'after_turn' must be a turn number")
+        if kind not in FEEDBACK_KINDS:
+            raise EvalSetupError(f"{where}: feedback kind must be one of {sorted(FEEDBACK_KINDS)}")
+        steps.append((number, kind))
+    return tuple(steps)
 
 
 def _parse_extractor(raw: dict[str, object], where: str) -> bool:
@@ -118,6 +155,8 @@ def parse_case(raw: object, source: str) -> EvalCase:
         workspace_files=_parse_files(raw, source),
         extractor=_parse_extractor(raw, source),
         new_session_before=_turn_indexes(raw, len(turns), source),
+        skills=_parse_skills(raw, source),
+        feedback=_parse_feedback(raw, len(turns), source),
         affect_events=_strings(raw, "affect_events", source),
         emotions_enabled=_parse_emotions(raw, source),
     )

@@ -25,7 +25,9 @@ FACTORIES: list[tuple[str, Callable[[Path], SessionStore]]] = [
 def session(session_id: str = "s1", user: str = "u1", minutes: int = 0, turns: int = 0) -> Session:
     result = Session.start(user, session_id, T0 + timedelta(minutes=minutes))
     for n in range(turns):
-        result = result.with_turn(Turn(f"q{n}", f"a{n}", T0 + timedelta(minutes=minutes + n)))
+        result = result.with_turn(
+            Turn(f"q{n}", f"a{n}", T0 + timedelta(minutes=minutes + n), f"t{n}")
+        )
     return result
 
 

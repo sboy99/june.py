@@ -34,7 +34,7 @@ def skill(name, description, steps=("one", "two")):
 
 
 def turn(user, reply, minutes=0):
-    return Turn(user, reply, T0 + timedelta(minutes=minutes))
+    return Turn(user, reply, T0 + timedelta(minutes=minutes), f"t-{user}")
 
 
 def system_text(messages):

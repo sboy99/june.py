@@ -8,9 +8,10 @@ dropped and logged. Per-user locks are removed when the user has no task left.
 """
 
 import asyncio
+from collections.abc import Sequence
 from typing import Protocol
 
-from june.memory import ExtractionResult
+from june.memory import ExtractionResult, FeedbackRecorder, FeedbackSignal
 from june.observability import ensure_trace, get_logger
 from june.shared import AgentError, IdGenerator
 
@@ -22,25 +23,46 @@ class TurnExtracting(Protocol):
     """Matches `MemoryExtractor`: decide what to remember from one exchange."""
 
     async def execute(
-        self, user_id: str, session_id: str, user_message: str, reply: str
+        self,
+        user_id: str,
+        session_id: str,
+        user_message: str,
+        reply: str,
+        signals: Sequence[FeedbackSignal] = (),
     ) -> ExtractionResult: ...
 
 
 class TurnExtraction:
     """Runs a `TurnExtracting` in the background, one task per user at a time."""
 
-    def __init__(self, extractor: TurnExtracting, ids: IdGenerator | None = None) -> None:
+    def __init__(
+        self,
+        extractor: TurnExtracting,
+        ids: IdGenerator | None = None,
+        feedback: FeedbackRecorder | None = None,
+    ) -> None:
         self._extractor = extractor
         self._ids = ids
+        self._feedback = feedback
         self._locks: dict[str, asyncio.Lock] = {}
         self._tasks: set[asyncio.Task[None]] = set()
         self._waiting: dict[str, list[asyncio.Task[None]]] = {}
         self._pending: dict[str, int] = {}
 
-    def schedule(self, user_id: str, session_id: str, user_message: str, reply: str) -> None:
-        """Start the extraction for one answered Turn and return immediately."""
+    def schedule(
+        self,
+        user_id: str,
+        session_id: str,
+        user_message: str,
+        reply: str,
+        turn_id: str | None = None,
+    ) -> None:
+        """Start the extraction for one answered Turn and return immediately.
+
+        With a `turn_id` and a feedback recorder, the Turn's Feedback signals are passed on.
+        """
         task = asyncio.get_running_loop().create_task(
-            self._run(user_id, session_id, user_message, reply)
+            self._run(user_id, session_id, user_message, reply, turn_id)
         )
         self._tasks.add(task)
         self._pending[user_id] = self._pending.get(user_id, 0) + 1
@@ -75,13 +97,30 @@ class TurnExtraction:
         while self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
 
-    async def _run(self, user_id: str, session_id: str, user_message: str, reply: str) -> None:
+    async def _signals(
+        self, user_id: str, session_id: str, turn_id: str | None
+    ) -> list[FeedbackSignal]:
+        """The Turn's signals; a failed lookup is logged and gives none."""
+        if turn_id is None or self._feedback is None:
+            return []
+        try:
+            return await self._feedback.list_for_turn(user_id, session_id, turn_id)
+        except Exception:
+            _log.exception("feedback lookup for extraction failed")
+            return []
+
+    async def _run(
+        self, user_id: str, session_id: str, user_message: str, reply: str, turn_id: str | None
+    ) -> None:
         lock = self._locks.setdefault(user_id, asyncio.Lock())
         with ensure_trace(self._ids):
             async with lock:
                 self._started(user_id)
                 try:
-                    await self._extractor.execute(user_id, session_id, user_message, reply)
+                    signals = await self._signals(user_id, session_id, turn_id)
+                    await self._extractor.execute(
+                        user_id, session_id, user_message, reply, signals=signals
+                    )
                 except AgentError as exc:
                     _log.warning("turn extraction failed: %s", exc.code)
                 except Exception:

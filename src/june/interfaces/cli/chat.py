@@ -13,11 +13,12 @@ from june.agent import Agent
 from june.conversation import Session
 from june.interfaces.cli.activity import activity_scope
 from june.interfaces.cli.errors import command_parser, parse_args, render_error, render_stop
+from june.interfaces.cli.feedback import is_feedback_command, run_feedback_command
 from june.interfaces.cli.session import resolve_user_id, run_in_session, with_mcp_servers
 from june.interfaces.cli.signals import Terminated
 from june.interfaces.cli.style import BOLD, CYAN, DIM, color_enabled, paint
 from june.observability import ensure_trace
-from june.runtime import ChatService, LoopStop
+from june.runtime import ChatService, LoopStop, RecordFeedback
 from june.shared import AgentError
 
 PROMPT: Final = "you> "
@@ -82,7 +83,7 @@ async def run_chat(
 
     async def body(chat: ChatService) -> int:
         async def converse(session: Session) -> tuple[int, Session]:
-            return 0, await _converse(chat, session, stdin, stdout, stderr)
+            return 0, await _converse(chat, app.record_feedback, session, stdin, stdout, stderr)
 
         return await run_in_session(chat, user_id, converse)
 
@@ -90,7 +91,12 @@ async def run_chat(
 
 
 async def _converse(
-    chat: ChatService, session: Session, stdin: TextIO, stdout: TextIO, stderr: TextIO
+    chat: ChatService,
+    feedback: RecordFeedback,
+    session: Session,
+    stdin: TextIO,
+    stdout: TextIO,
+    stderr: TextIO,
 ) -> Session:
     interactive = stdin.isatty()
     if interactive:
@@ -101,7 +107,9 @@ async def _converse(
             line = _read_line(stdin, stdout, interactive)
             if line is None or line in EXIT_COMMANDS:
                 return session
-            if line:
+            if line and is_feedback_command(line):
+                await run_feedback_command(feedback, session, line, stderr)
+            elif line:
                 session = await _turn(chat, session, line, interrupt, stdout, stderr)
 
 

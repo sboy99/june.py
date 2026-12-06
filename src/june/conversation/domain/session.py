@@ -10,13 +10,15 @@ from june.shared.helpers import require_text, require_utc
 
 @dataclass(frozen=True, slots=True)
 class Turn:
-    """One user message and the agent's complete reply."""
+    """One user message and the agent's complete reply; `id` names it for feedback."""
 
     user_message: str
     reply: str
     created_at: datetime
+    id: str
 
     def __post_init__(self) -> None:
+        require_text(self.id, "turn id")
         require_text(self.user_message, "user message")
         require_text(self.reply, "reply")
         require_utc(self.created_at, "created_at")

@@ -37,6 +37,25 @@ from june.memory.domain.extraction import (
     ExtractionAction,
     sanitize_profile_key,
 )
+from june.memory.domain.feedback import (
+    EXPLICIT_KINDS,
+    EXTRACTION_KINDS,
+    IMPORTANCE_STEP,
+    MAX_NOTE_CHARS,
+    REASK_OVERLAP,
+    REASK_WINDOW,
+    REPHRASE_MIN,
+    THUMBS_KINDS,
+    FeedbackKind,
+    FeedbackSignal,
+    SkillStats,
+    bound_note,
+    clamp_importance,
+    detect_implicit,
+    is_correction,
+    is_unresolved,
+    word_overlap,
+)
 from june.memory.domain.fusion import MAX_RRF_SCORE, RRF_K, reciprocal_rank_fusion
 from june.memory.domain.record import (
     DEFAULT_CONFIDENCE,
@@ -68,6 +87,23 @@ from june.memory.domain.rules import (
 from june.memory.domain.types import Episode, EpisodeStatus, Fact, Skill, normalize_text
 
 __all__ = [
+    "EXPLICIT_KINDS",
+    "EXTRACTION_KINDS",
+    "IMPORTANCE_STEP",
+    "MAX_NOTE_CHARS",
+    "REASK_OVERLAP",
+    "REASK_WINDOW",
+    "REPHRASE_MIN",
+    "THUMBS_KINDS",
+    "FeedbackKind",
+    "FeedbackSignal",
+    "SkillStats",
+    "bound_note",
+    "clamp_importance",
+    "detect_implicit",
+    "is_correction",
+    "is_unresolved",
+    "word_overlap",
     "DEFAULT_APPRAISAL_RULES",
     "DEFAULT_BASELINE_AROUSAL",
     "DEFAULT_BASELINE_VALENCE",

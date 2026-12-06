@@ -7,6 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from june.agent_affect import build_affect_store, build_personality_core
+from june.agent_feedback import build_feedback_stores, build_record_feedback
 from june.agent_scheduling import build_job_runner, scheduled_chat
 from june.agent_tone import build_tone_parts
 from june.agent_tooling import (
@@ -24,6 +25,7 @@ from june.memory import (
     Consolidate,
     Embedder,
     Extractor,
+    FeedbackRecorder,
     Forget,
     GuardedSkillStore,
     MemoryExtractor,
@@ -33,6 +35,7 @@ from june.memory import (
     RememberConversation,
     RememberEpisode,
     RememberFact,
+    SkillStatsStore,
     SkillStore,
     Summarizer,
     VectorIndex,
@@ -53,8 +56,10 @@ from june.runtime import (
     AgentLoop,
     ChatService,
     ContextBuilder,
+    RecordFeedback,
     SessionCloser,
     ToolRunner,
+    TurnContextStore,
     TurnExtraction,
 )
 from june.safety import (
@@ -116,6 +121,9 @@ class Agent:
     memory_router: MemoryRouter
     affect: AffectStore
     recall: Recall
+    record_feedback: RecordFeedback
+    feedback_recorder: FeedbackRecorder
+    skill_stats: SkillStatsStore
     forget: Forget
     session_store: SessionStore
     job_store: JobStore
@@ -265,6 +273,10 @@ class MemoryParts:
     closer: SessionCloser
     consolidate: Consolidate
     extraction: TurnExtraction | None
+    record_feedback: RecordFeedback
+    feedback_recorder: FeedbackRecorder
+    skill_stats: SkillStatsStore
+    turn_contexts: TurnContextStore
 
 
 def _build_recall(
@@ -310,13 +322,17 @@ def _build_memory(
         affect,
         importance_threshold=settings.route_importance_threshold,
     )
+    feedback = build_feedback_stores(settings.data_dir / MEMORY_DB_FILE)
     extraction = (
         None
         if settings.extractor_provider == "none"
         else TurnExtraction(
-            MemoryExtractor(build_extractor(settings), recall, router, remember_fact, guard), ids
+            MemoryExtractor(build_extractor(settings), recall, router, remember_fact, guard),
+            ids,
+            feedback.recorder,
         )
     )
+    sessions = SqliteSessionStore(settings.data_dir / SESSIONS_DB_FILE)
     return MemoryParts(
         index=index,
         skill_store=GuardedSkillStore(
@@ -326,7 +342,7 @@ def _build_memory(
             ),
             guard,
         ),
-        session_store=SqliteSessionStore(settings.data_dir / SESSIONS_DB_FILE),
+        session_store=sessions,
         remember_fact=remember_fact,
         remember_episode=remember_episode,
         memory_router=router,
@@ -335,6 +351,12 @@ def _build_memory(
         closer=closer,
         consolidate=consolidate,
         extraction=extraction,
+        record_feedback=build_record_feedback(
+            feedback, sessions=sessions, index=index, clock=clock, ids=ids, extraction=extraction
+        ),
+        feedback_recorder=feedback.recorder,
+        skill_stats=feedback.stats,
+        turn_contexts=feedback.contexts,
     )
 
 
@@ -362,6 +384,8 @@ def _build_chat_service(
         ids=ids,
         closer=memory.closer,
         extraction=memory.extraction,
+        feedback=memory.record_feedback,
+        turn_contexts=memory.turn_contexts,
         input_guard=InputGate(injection_classifier()),
         reply_guard=tone.gate,
         metrics=metrics,
@@ -466,6 +490,9 @@ def build_agent(settings: Settings) -> Agent:
         memory_router=memory.memory_router,
         affect=memory.affect,
         recall=memory.recall,
+        record_feedback=memory.record_feedback,
+        feedback_recorder=memory.feedback_recorder,
+        skill_stats=memory.skill_stats,
         forget=Forget(memory.index),
         session_store=memory.session_store,
         job_store=job_store,

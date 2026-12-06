@@ -3,18 +3,21 @@
 Version 0 and 1 are the original format (no version was stored); version 2 is the
 memory record schema v2; version 3 adds the `content` and `tags` columns and the FTS5
 index over them; version 4 limits the FTS update trigger to changes of `content` or `tags`, so
-refreshing `last_accessed` (ADR 0028) does not rewrite FTS rows. Each step is safe to repeat.
+refreshing `last_accessed` (ADR 0028) does not rewrite FTS rows; version 5 adds the
+`feedback_signals` and `skill_stats` tables (ADR 0034); version 6 scopes `skill_stats` by
+`user_id` (an older table is dropped, its counts belong to no user). Each step is safe to repeat.
 """
 
 import json
 import sqlite3
 
+from june.memory.adapters.sqlite_feedback_schema import ensure_feedback_tables
 from june.memory.adapters.sqlite_fts import ENTRIES_FTS_STATEMENTS
 from june.memory.domain import DEFAULT_CONFIDENCE, DEFAULT_IMPORTANCE, LEGACY_SESSION_ID, MemoryType
 from june.shared import PermanentAdapterError
 
 ORIGINAL_VERSION = 1
-CURRENT_VERSION = 4
+CURRENT_VERSION = 6
 _USER_VERSION = "PRAGMA user_version"
 
 
@@ -87,6 +90,7 @@ def migrate(conn: sqlite3.Connection) -> None:
             if _stored_version(conn) < 3:
                 _add_search_text(conn)
             _narrow_fts_update_trigger(conn)
+            ensure_feedback_tables(conn)
             conn.execute(f"{_USER_VERSION} = {CURRENT_VERSION}")
         conn.commit()
     except (ValueError, KeyError, TypeError) as exc:

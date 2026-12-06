@@ -1,6 +1,6 @@
 """Scheduling: deferred and recurring jobs."""
 
-from june.scheduling.application.runner import ConsolidationPort, JobRunner, SessionDeleter
+from june.scheduling.application.runner import JobRunner, ReflectionPort, SessionDeleter
 from june.scheduling.application.tick import tick
 from june.scheduling.domain.job import (
     MAX_JOBS_PER_USER,
@@ -21,7 +21,7 @@ __all__ = [
     "MAX_PROMPT_LENGTH",
     "RUN_RETENTION",
     "ClaimedJob",
-    "ConsolidationPort",
+    "ReflectionPort",
     "InvalidSchedule",
     "Job",
     "JobKind",

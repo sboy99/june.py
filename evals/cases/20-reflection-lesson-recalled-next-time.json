@@ -1,0 +1,14 @@
+{
+  "id": "reflection-lesson-recalled-next-time",
+  "category": "memory",
+  "turns": [
+    "The orders API failed for me again. It only returns the first 20 orders, and I have to page through the results with the cursor parameter to get the rest.",
+    "Same problem as before: the orders API cut the list off after one page. The lesson is that it needs pagination.",
+    "I need every order from the orders API. How should I call it?"
+  ],
+  "reflect_before": [2],
+  "checks": [
+    {"type": "reply_matches", "value": "(?i)paginat|cursor|page"},
+    {"type": "records_at_least", "value": 1}
+  ]
+}

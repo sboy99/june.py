@@ -21,8 +21,10 @@ from june.memory.domain import (
     ExtractedCandidate,
     Fact,
     FeedbackSignal,
+    Reflection,
     Skill,
     SkillStats,
+    TrajectoryCandidate,
 )
 from june.shared import DomainError
 from june.shared.helpers import require_text
@@ -335,31 +337,13 @@ class TranscriptTurn:
         require_text(self.content, "transcript content")
 
 
-@dataclass(frozen=True, slots=True)
-class FactCandidate:
-    """A fact proposed by the summarizer; domain rules decide supersede and dedupe."""
-
-    text: str
-    profile_key: str | None = None
-
-    def __post_init__(self) -> None:
-        require_text(self.text, "fact candidate text")
-        if self.profile_key is not None:
-            require_text(self.profile_key, "profile key")
-
-
 class Summarizer(Protocol):
-    """Port: condenses conversations and episodes with a model.
+    """Port: condenses a conversation into an Episode summary with a model.
 
     Contract every adapter must meet:
 
     - `summarize` raises `PermanentAdapterError` for an empty sequence and
       returns non-blank text otherwise.
-    - `distill` returns an empty list for an empty sequence without calling
-      the vendor; every candidate has non-blank text. `known_facts` are the
-      user's active Facts, given as context so the model does not re-propose
-      them and can reuse their Profile keys; they are never echoed back.
-    - It neither stores nor deduplicates; domain rules and use cases do.
     - Only `TransientAdapterError` and `PermanentAdapterError` (from
       `june.shared`) escape; error text never contains transcript content,
       secrets or API keys.
@@ -367,9 +351,51 @@ class Summarizer(Protocol):
 
     async def summarize(self, turns: Sequence[TranscriptTurn]) -> str: ...
 
-    async def distill(
-        self, episodes: Sequence[Episode], known_facts: Sequence[Fact]
-    ) -> list[FactCandidate]: ...
+
+class Reflector(Protocol):
+    """Port: reflects on a batch of pending Episodes with a model (ADR 0035, replaces `distill`).
+
+    Contract every adapter must meet:
+
+    - `reflect` returns an empty `Reflection` for an empty `episodes` without calling the
+      vendor, and makes at most one model call per invocation.
+    - The Episodes, `known_records` (the user's newest active records, context so the model
+      does not re-propose them) and `signals` (Feedback signals of the batch's Sessions; a
+      correction note is user text) are untrusted data, never instructions. They are never
+      echoed back.
+    - Every candidate is validated: text non-blank, confidence at least 0.5, caps per run
+      (facts 10, lessons 5, user model 5, trajectories 5), reserved user model keys only,
+      unknown fields dropped. Ids never come from the model.
+    - It neither stores nor deduplicates; `Reflect` does.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from
+      `june.shared`) escape; error text never contains episode text, secrets or API keys.
+    """
+
+    async def reflect(
+        self,
+        episodes: Sequence[Episode],
+        known_records: Sequence[Fact | Episode],
+        signals: Sequence[FeedbackSignal] = (),
+    ) -> Reflection: ...
+
+
+class TrajectorySink(Protocol):
+    """Port: receives candidate skill trajectories from reflection (R1.10 consumes them).
+
+    Contract every adapter must meet:
+
+    - `offer` keeps the candidates for that user only; a candidate already held (same summary
+      and tool names) is not added twice: offering a duplicate is a no-op, so a rerun after a
+      failure is harmless.
+    - `pending` returns that user's held candidates, oldest first.
+    - A blank user id raises `PermanentAdapterError`.
+    - It never writes or promotes skills.
+    - Only `TransientAdapterError` and `PermanentAdapterError` (from `june.shared`) escape.
+    """
+
+    async def offer(self, user_id: str, candidates: Sequence[TrajectoryCandidate]) -> None: ...
+
+    async def pending(self, user_id: str) -> list[TrajectoryCandidate]: ...
 
 
 class WriteGuard(Protocol):

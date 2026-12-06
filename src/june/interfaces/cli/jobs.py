@@ -25,7 +25,10 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--schedule", required=True, help="5-field cron or '@every <n><s|m|h|d>'")
     what = add.add_mutually_exclusive_group(required=True)
     what.add_argument("--prompt", help="prompt to run on each occurrence")
-    what.add_argument("--consolidate", action="store_true", help="consolidate memory instead")
+    what.add_argument("--reflect", action="store_true", help="reflect on memory instead")
+    what.add_argument(
+        "--consolidate", action="store_true", help="same as --reflect (stored as consolidate)"
+    )
 
     listing = commands.add_parser("list", help="list a user's Jobs")
     listing.add_argument("--user", required=True, help=_USER_HELP)
@@ -66,10 +69,16 @@ async def run_jobs(
         return exit_code_for(exc)
 
 
+def _job_kind(args: argparse.Namespace) -> JobKind:
+    if args.reflect:
+        return JobKind.REFLECT
+    return JobKind.CONSOLIDATE if args.consolidate else JobKind.PROMPT
+
+
 async def _add(
     store: JobStore, args: argparse.Namespace, clock: Clock, ids: IdGenerator, out: TextIO
 ) -> int:
-    kind = JobKind.CONSOLIDATE if args.consolidate else JobKind.PROMPT
+    kind = _job_kind(args)
     job = Job.create(
         user_id=args.user,
         name=args.name,

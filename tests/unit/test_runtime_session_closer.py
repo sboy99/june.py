@@ -230,10 +230,10 @@ async def test_a_success_clears_the_failure_count():
     clock = Clock()
     built, log = closer(every=1, consolidate_fail=TransientAdapterError("busy"), clock=clock)
     await end(built)
-    cast(Recorder, built._consolidate).fail = None
+    cast(Recorder, built._reflect).fail = None
     clock.now += TRANSIENT_BACKOFF_BASE_SECONDS
     await end(built)
-    cast(Recorder, built._consolidate).fail = TransientAdapterError("busy again")
+    cast(Recorder, built._reflect).fail = TransientAdapterError("busy again")
 
     await end(built)
     clock.now += TRANSIENT_BACKOFF_BASE_SECONDS

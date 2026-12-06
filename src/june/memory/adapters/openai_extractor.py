@@ -14,8 +14,8 @@ import openai
 
 from june.memory.adapters.extraction_parser import parse_candidates
 from june.memory.adapters.openai_errors import translate_openai_error
-from june.memory.adapters.openai_prompt import fence, new_nonce
-from june.memory.domain import Episode, ExtractedCandidate, Fact, FeedbackKind, FeedbackSignal
+from june.memory.adapters.openai_prompt import fence, new_nonce, record_line, signal_line
+from june.memory.domain import Episode, ExtractedCandidate, Fact, FeedbackSignal
 from june.memory.ports import Exchange
 from june.shared import DomainError, PermanentAdapterError
 
@@ -47,18 +47,6 @@ _SYSTEM = (
     '"importance": 0.5, "confidence": 0.9, "profile_key": null, "target_id": null, '
     '"appraisal": null, "event_kind": null}]}.'
 )
-
-
-def _similar_line(item: Fact | Episode) -> str:
-    if isinstance(item, Fact):
-        return f"- id={item.id} [{item.profile_key or ''}] {item.text}"
-    return f"- id={item.id} {item.summary}"
-
-
-def _signal_line(signal: FeedbackSignal) -> str:
-    text = " ".join((signal.note or "").split())
-    note = f" note={text}" if text and signal.kind is FeedbackKind.CORRECTION else ""
-    return f"- {signal.kind.value}{note}"
 
 
 class OpenAICompatibleExtractor:
@@ -97,14 +85,14 @@ class OpenAICompatibleExtractor:
     ) -> list[ExtractedCandidate]:
         nonce = new_nonce()
         quoted = f"user: {exchange.user_message}\nassistant: {exchange.reply}"
-        known = "\n".join(_similar_line(item) for item in similar) or "(none)"
+        known = "\n".join(record_line(item) for item in similar) or "(none)"
         prompt = (
             fence("exchange", quoted, self._max_input_chars, nonce)
             + "\n"
             + fence("similar", known, self._max_input_chars, nonce)
         )
         if signals:
-            lines = "\n".join(_signal_line(signal) for signal in signals)
+            lines = "\n".join(signal_line(signal) for signal in signals)
             prompt += "\n" + fence("signals", lines, self._max_input_chars, nonce)
         extra: dict[str, Any] = (
             {"response_format": {"type": "json_object"}} if self._json_mode else {}

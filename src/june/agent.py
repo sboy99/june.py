@@ -22,7 +22,6 @@ from june.llm.adapters.mock import MockChatModel
 from june.llm.adapters.openai_compatible import OpenAICompatibleChatModel
 from june.memory import (
     AffectStore,
-    Consolidate,
     Embedder,
     Extractor,
     FeedbackRecorder,
@@ -32,20 +31,26 @@ from june.memory import (
     MemoryRouter,
     PersonalityCore,
     Recall,
+    Reflect,
+    Reflector,
     RememberConversation,
     RememberEpisode,
     RememberFact,
     SkillStatsStore,
     SkillStore,
     Summarizer,
+    TrajectorySink,
     VectorIndex,
 )
 from june.memory.adapters.extractive_summarizer import ExtractiveSummarizer
 from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
+from june.memory.adapters.in_memory_trajectory_sink import InMemoryTrajectorySink
 from june.memory.adapters.noop_extractor import NoOpExtractor
+from june.memory.adapters.noop_reflector import NoOpReflector
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.openai_extractor import OpenAICompatibleExtractor
+from june.memory.adapters.openai_reflector import OpenAICompatibleReflector
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.adapters.sqlite_skill_index import SqliteSkillIndex
@@ -132,6 +137,8 @@ class Agent:
     context_builder: ContextBuilder
     agent_loop: AgentLoop
     session_closer: SessionCloser
+    reflect: Reflect
+    trajectory_sink: TrajectorySink
     chat_service: ChatService
     tool_gate: ToolGate
     tool_registry: ToolRegistry
@@ -209,6 +216,21 @@ def build_extractor(settings: Settings) -> Extractor:
     )
 
 
+def build_reflector(settings: Settings) -> Reflector:
+    """Build the Reflector selected by `reflector_provider` (default: follows the summarizer)."""
+    if settings.effective_reflector_provider == "none":
+        return NoOpReflector()
+    api_key = settings.effective_reflector_api_key
+    if api_key is None:
+        raise ConfigError("JUNE_REFLECTOR_API_KEY is required when the reflector is openai")
+    return OpenAICompatibleReflector(
+        model=settings.effective_reflector_model,
+        api_key=api_key.get_secret_value(),
+        base_url=settings.effective_reflector_base_url,
+        json_mode=settings.summarizer_json_mode,
+    )
+
+
 def build_summarizer(settings: Settings) -> Summarizer:
     """Build the summarizer selected by `summarizer_provider`."""
     if settings.summarizer_provider == "extractive":
@@ -218,7 +240,6 @@ def build_summarizer(settings: Settings) -> Summarizer:
         raise ConfigError("invalid configuration: JUNE_SUMMARIZER_API_KEY is required")
     return OpenAICompatibleSummarizer(
         model=settings.summarizer_model,
-        distill_model=settings.summarizer_distill_model,
         api_key=api_key.get_secret_value().strip(),
         base_url=settings.effective_summarizer_base_url,
         json_mode=settings.summarizer_json_mode,
@@ -271,7 +292,8 @@ class MemoryParts:
     affect: AffectStore
     recall: Recall
     closer: SessionCloser
-    consolidate: Consolidate
+    reflect: Reflect
+    trajectory_sink: TrajectorySink
     extraction: TurnExtraction | None
     record_feedback: RecordFeedback
     feedback_recorder: FeedbackRecorder
@@ -307,13 +329,6 @@ def _build_memory(
     remember_fact = RememberFact(index, embedder, clock, ids, guard=guard)
     remember_episode = RememberEpisode(index, embedder, clock, ids, guard=guard)
     summarizer = build_summarizer(settings)
-    consolidate = Consolidate(index, summarizer, remember_fact)
-    closer = SessionCloser(
-        RememberConversation(summarizer, remember_episode),
-        consolidate,
-        every_n_episodes=settings.consolidate_every_n_episodes,
-        ids=ids,
-    )
     recall = _build_recall(settings, index, embedder, clock)
     router = MemoryRouter(
         guard,
@@ -323,6 +338,16 @@ def _build_memory(
         importance_threshold=settings.route_importance_threshold,
     )
     feedback = build_feedback_stores(settings.data_dir / MEMORY_DB_FILE)
+    sink = InMemoryTrajectorySink()
+    reflect = Reflect(
+        index, build_reflector(settings), remember_fact, router, sink, feedback.recorder, guard
+    )
+    closer = SessionCloser(
+        RememberConversation(summarizer, remember_episode),
+        reflect,
+        every_n_episodes=settings.effective_reflect_every_n_episodes,
+        ids=ids,
+    )
     extraction = (
         None
         if settings.extractor_provider == "none"
@@ -349,7 +374,8 @@ def _build_memory(
         affect=affect,
         recall=recall,
         closer=closer,
-        consolidate=consolidate,
+        reflect=reflect,
+        trajectory_sink=sink,
         extraction=extraction,
         record_feedback=build_record_feedback(
             feedback, sessions=sessions, index=index, clock=clock, ids=ids, extraction=extraction
@@ -470,7 +496,7 @@ def build_agent(settings: Settings) -> Agent:
         chat_service=chat_service,
         chat_model=chat_model,
         tools=tooling.runner,
-        consolidation=memory.consolidate,
+        reflection=memory.reflect,
         sessions=memory.session_store,
         job_store=job_store,
         run_store=run_store,
@@ -501,6 +527,8 @@ def build_agent(settings: Settings) -> Agent:
         context_builder=context_builder,
         agent_loop=tooling.agent_loop,
         session_closer=memory.closer,
+        reflect=memory.reflect,
+        trajectory_sink=memory.trajectory_sink,
         chat_service=chat_service,
         tool_gate=tooling.gate,
         tool_registry=tooling.registry,

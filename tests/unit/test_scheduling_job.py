@@ -139,3 +139,16 @@ def test_a_consolidate_job_rejects_a_non_empty_prompt():
 def test_a_consolidate_job_rejects_a_whitespace_prompt():
     with pytest.raises(DomainError):
         make(kind=JobKind.CONSOLIDATE, prompt=" ")
+
+
+def test_a_reflect_job_takes_an_empty_prompt_and_rejects_a_non_empty_one():
+    job = make(kind=JobKind.REFLECT, prompt="")
+
+    assert job.kind is JobKind.REFLECT
+    with pytest.raises(DomainError):
+        make(kind=JobKind.REFLECT, prompt="remember this")
+
+
+def test_consolidate_stays_a_valid_stored_job_kind():
+    assert JobKind("consolidate") is JobKind.CONSOLIDATE
+    assert JobKind("reflect") is JobKind.REFLECT

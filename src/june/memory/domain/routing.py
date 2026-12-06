@@ -31,6 +31,7 @@ class MemoryCandidate:
     source: str = DEFAULT_CANDIDATE_SOURCE
     profile_key: str | None = None
     affect: Affect | None = None
+    source_episode: str | None = None
     event_kind: EventKind | None = None
 
     def __post_init__(self) -> None:

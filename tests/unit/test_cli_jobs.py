@@ -123,3 +123,12 @@ async def test_unknown_job_fails_with_message(store, capsys, verb):
 
     assert code == 1
     assert "ghost" in capsys.readouterr().err
+
+
+async def test_add_reflect_job(store, capsys):
+    code = await jobs(
+        store, "add", "--user", "u1", "--name", "learn", "--schedule", "@every 1d", "--reflect"
+    )
+
+    assert code == 0
+    assert [j.kind.value for j in await store.list_for_user("u1")] == ["reflect"]

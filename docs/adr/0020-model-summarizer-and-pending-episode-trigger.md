@@ -1,6 +1,6 @@
 # ADR 0020: Model summarizer, known facts in `distill`, and a pending-Episode trigger
 
-- Status: accepted
+- Status: accepted, amended by [0035](0035-reflection-cycle.md) (`distill` is replaced by the `Reflector` port; `Consolidate` is now `Reflect`)
 
 ## Context
 Consolidation was wired but inert. The only Summarizer was `ExtractiveSummarizer`, whose `distill` returns no Facts, so every run marked Episodes consolidated and stored nothing. The trigger counted ended Sessions in memory, so it reset on restart and ignored Episodes from any other source. `distill` also saw no existing Facts, so a rephrased duplicate got a new id and was stored again.

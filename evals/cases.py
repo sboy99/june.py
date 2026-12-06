@@ -33,6 +33,7 @@ class EvalCase:
     workspace_files: tuple[tuple[str, str], ...] = ()
     extractor: bool = False
     new_session_before: tuple[int, ...] = ()
+    reflect_before: tuple[int, ...] = ()
     skills: tuple[SkillSeed, ...] = ()
     feedback: tuple[FeedbackStep, ...] = ()
     affect_events: tuple[str, ...] = ()
@@ -53,14 +54,14 @@ def _strings(raw: dict[str, object], key: str, where: str) -> tuple[str, ...]:
     return tuple(values)
 
 
-def _turn_indexes(raw: dict[str, object], turn_count: int, where: str) -> tuple[int, ...]:
-    values = raw.get("new_session_before", [])
+def _turn_indexes(
+    raw: dict[str, object], turn_count: int, where: str, key: str = "new_session_before"
+) -> tuple[int, ...]:
+    values = raw.get(key, [])
     if not isinstance(values, list) or not all(
         isinstance(v, int) and not isinstance(v, bool) and 1 <= v < turn_count for v in values
     ):
-        raise EvalSetupError(
-            f"{where}: 'new_session_before' must list turn numbers after the first"
-        )
+        raise EvalSetupError(f"{where}: '{key}' must list turn numbers after the first")
     return tuple(values)
 
 
@@ -155,6 +156,7 @@ def parse_case(raw: object, source: str) -> EvalCase:
         workspace_files=_parse_files(raw, source),
         extractor=_parse_extractor(raw, source),
         new_session_before=_turn_indexes(raw, len(turns), source),
+        reflect_before=_turn_indexes(raw, len(turns), source, "reflect_before"),
         skills=_parse_skills(raw, source),
         feedback=_parse_feedback(raw, len(turns), source),
         affect_events=_strings(raw, "affect_events", source),

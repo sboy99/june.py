@@ -6,7 +6,7 @@ import pytest
 from june.agent import build_agent
 from june.config import Settings
 from june.llm.adapters.mock import MockChatModel
-from june.memory import FactCandidate
+from june.memory import FactCandidate, Reflection
 from june.runtime import LoopStop
 from june.shared import DomainError, PermanentAdapterError
 
@@ -26,7 +26,7 @@ def app(tmp_path):
 
 @pytest.fixture
 def app_consolidating_every_episode(tmp_path):
-    return _build(tmp_path, consolidate_every_n_episodes=1)
+    return _build(tmp_path, reflect_every_n_episodes=1)
 
 
 def last_system_text(app) -> str:
@@ -136,15 +136,10 @@ async def test_consolidated_facts_with_a_profile_key_reach_the_prompt(
     app = app_consolidating_every_episode
 
     class Scripted:
-        async def summarize(self, turns):
-            return "talked about names"
+        async def reflect(self, episodes, known_records, signals=()):
+            return Reflection(facts=(FactCandidate("the user is called Ada", "name"),))
 
-        async def distill(self, episodes, known_facts):
-            return [FactCandidate("the user is called Ada", "name")]
-
-    closer = app.session_closer
-    consolidate = closer._consolidate
-    object.__setattr__(consolidate, "_summarizer", Scripted())
+    object.__setattr__(app.session_closer._reflect, "_reflector", Scripted())
     session = await app.chat_service.start_session("u1")
     talked = await app.chat_service.chat(session, "call me Ada")
     app.chat_service.end_session(talked.session)

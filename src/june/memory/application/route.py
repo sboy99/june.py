@@ -79,6 +79,7 @@ class MemoryRouter:
                 session_id=candidate.session_id,
                 type=candidate.type,
                 importance=candidate.importance,
+                source_episode=candidate.source_episode,
             )
             return fact.id
         episode = await self._remember_episode.execute(
@@ -87,6 +88,7 @@ class MemoryRouter:
             session_id=candidate.session_id,
             type=candidate.type,
             importance=candidate.importance,
+            source_episode=candidate.source_episode,
         )
         return episode.id
 
@@ -99,6 +101,7 @@ class MemoryRouter:
             session_id=candidate.session_id,
             type=candidate.type,
             importance=candidate.importance,
+            source_episode=candidate.source_episode,
         )
         await self._affect.record(
             candidate.user_id,

@@ -112,7 +112,7 @@ class World:
         self.consolidation = FakeConsolidation()
         self.runner = JobRunner(
             chat=self.chat,
-            consolidation=self.consolidation,
+            reflection=self.consolidation,
             sessions=self.sessions,
             jobs=self.jobs,
             runs=self.runs,
@@ -125,7 +125,7 @@ class World:
         job = Job.create(
             user_id=user,
             name="n",
-            prompt="" if kind is JobKind.CONSOLIDATE else prompt,
+            prompt="" if kind is not JobKind.PROMPT else prompt,
             schedule="*/10 * * * *",
             clock=self.clock,
             ids=self.ids,
@@ -464,7 +464,7 @@ async def test_real_chat_service_run_stores_prompt_and_reply_without_ending_sess
     world = World()
     runner = JobRunner(
         chat=chat,
-        consolidation=world.consolidation,
+        reflection=world.consolidation,
         sessions=app.session_store,
         jobs=world.jobs,
         runs=world.runs,
@@ -494,3 +494,13 @@ async def test_each_job_run_carries_its_own_trace_id(log_output):
     finished = [line for line in lines() if line["message"] == "job run finished"]
     traces = {line["trace_id"] for line in finished}
     assert len(finished) == 2 and None not in traces and len(traces) == 2
+
+
+async def test_reflect_job_kind_is_an_accepted_alias_and_runs_reflection():
+    world = World()
+    await world.add(kind=JobKind.REFLECT, user="u9")
+
+    [run] = await world.run_due()
+
+    assert world.consolidation.users == ["u9"] and world.chat.prompts == []
+    assert run.outcome == "consolidated"

@@ -9,6 +9,7 @@ from june.agent import (
     build_chat_model,
     build_embedder,
     build_extractor,
+    build_reflector,
     build_sandbox,
     build_summarizer,
 )
@@ -20,8 +21,10 @@ from june.memory.adapters.extractive_summarizer import ExtractiveSummarizer
 from june.memory.adapters.file_skill_store import FileSkillStore
 from june.memory.adapters.hashing_embedder import HashingEmbedder
 from june.memory.adapters.noop_extractor import NoOpExtractor
+from june.memory.adapters.noop_reflector import NoOpReflector
 from june.memory.adapters.openai_embedder import OpenAICompatibleEmbedder
 from june.memory.adapters.openai_extractor import OpenAICompatibleExtractor
+from june.memory.adapters.openai_reflector import OpenAICompatibleReflector
 from june.memory.adapters.openai_summarizer import OpenAICompatibleSummarizer
 from june.memory.adapters.sqlite_index import SqliteVectorIndex
 from june.memory.domain import Episode, Fact
@@ -363,3 +366,79 @@ def test_personality_core_has_settings_traits_and_the_persona_version_and_sha():
     assert core.persona_version == "3"
     assert core.persona_sha == hashlib.sha256(soul.encode()).hexdigest()
     assert build_personality_core(settings, "be kind").persona_version == UNVERSIONED_PERSONA
+
+
+def test_reflector_follows_the_summarizer_provider_by_default(persona, tmp_path):
+    offline = Settings(persona_path=persona, data_dir=tmp_path, summarizer_provider="extractive")
+    online = Settings(
+        persona_path=persona,
+        data_dir=tmp_path,
+        summarizer_provider="openai",
+        llm_provider="openai",
+        llm_model="gpt-test",
+        llm_api_key=SecretStr("sk-planted-secret-1234567890"),
+        llm_base_url="http://localhost:1234/v1",
+    )
+
+    assert isinstance(build_reflector(offline), NoOpReflector)
+    assert isinstance(build_reflector(online), OpenAICompatibleReflector)
+
+
+def test_reflector_none_overrides_an_openai_summarizer(persona, tmp_path):
+    settings = Settings(
+        persona_path=persona,
+        data_dir=tmp_path,
+        summarizer_provider="openai",
+        summarizer_api_key=SecretStr("sk-planted-secret-1234567890"),
+        reflector_provider="none",
+    )
+
+    assert isinstance(build_reflector(settings), NoOpReflector)
+
+
+def test_reflector_model_falls_back_to_distill_then_summarizer_model(persona, tmp_path):
+    base = {"persona_path": persona, "data_dir": tmp_path, "summarizer_model": "gpt-base"}
+
+    assert Settings(**base).effective_reflector_model == "gpt-base"
+    assert (
+        Settings(**base, summarizer_distill_model="gpt-distill").effective_reflector_model
+        == "gpt-distill"
+    )
+    assert (
+        Settings(
+            **base, summarizer_distill_model="gpt-distill", reflector_model="gpt-reflect"
+        ).effective_reflector_model
+        == "gpt-reflect"
+    )
+
+
+def test_openai_reflector_without_any_key_is_invalid(persona, tmp_path):
+    with pytest.raises(ValidationError) as caught:
+        Settings(
+            persona_path=persona,
+            data_dir=tmp_path,
+            llm_provider="mock",
+            llm_api_key=None,
+            reflector_provider="openai",
+            _env_file=None,  # pyright: ignore[reportCallIssue]
+        )
+
+    assert "JUNE_REFLECTOR_API_KEY" in str(caught.value)
+
+
+def test_the_old_consolidate_variable_is_the_fallback_for_the_threshold(persona, tmp_path):
+    base = {"persona_path": persona, "data_dir": tmp_path}
+
+    assert Settings(**base, consolidate_every_n_episodes=7).effective_reflect_every_n_episodes == 7
+    assert (
+        Settings(
+            **base, consolidate_every_n_episodes=7, reflect_every_n_episodes=2
+        ).effective_reflect_every_n_episodes
+        == 2
+    )
+
+
+def test_the_agent_exposes_reflect_and_the_trajectory_sink(persona, tmp_path):
+    app = build_agent(Settings(persona_path=persona, data_dir=tmp_path))
+
+    assert app.reflect is not None and app.trajectory_sink is not None

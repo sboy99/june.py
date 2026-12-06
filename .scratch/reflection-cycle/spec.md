@@ -1,6 +1,6 @@
 # Reflection cycle, replaces Consolidate (SHIP-523, R1.9)
 
-Status: ready-for-agent
+Status: closed
 Source: Linear SHIP-523, milestone "Release 0.1.0"
 Branch: `factory/SHIP-523-reflection-cycle`
 

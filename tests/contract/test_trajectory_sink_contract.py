@@ -32,6 +32,15 @@ async def test_offering_the_same_candidate_again_adds_nothing(sink):
     assert len(await sink.pending("u1")) == 1
 
 
+async def test_offering_a_duplicate_is_a_no_op(sink):
+    await sink.offer("u1", [candidate("a"), candidate("b")])
+    before = await sink.pending("u1")
+
+    await sink.offer("u1", [candidate("b"), candidate("a")])
+
+    assert await sink.pending("u1") == before
+
+
 async def test_candidates_come_back_oldest_first(sink):
     await sink.offer("u1", [candidate("a"), candidate("b")])
     await sink.offer("u1", [candidate("c")])

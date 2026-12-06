@@ -340,7 +340,7 @@ def _build_memory(
     feedback = build_feedback_stores(settings.data_dir / MEMORY_DB_FILE)
     sink = InMemoryTrajectorySink()
     reflect = Reflect(
-        index, build_reflector(settings), remember_fact, router, sink, feedback.recorder
+        index, build_reflector(settings), remember_fact, router, sink, feedback.recorder, guard
     )
     closer = SessionCloser(
         RememberConversation(summarizer, remember_episode),

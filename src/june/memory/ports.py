@@ -385,7 +385,8 @@ class TrajectorySink(Protocol):
     Contract every adapter must meet:
 
     - `offer` keeps the candidates for that user only; a candidate already held (same summary
-      and tool names) is not added twice, so offering again is harmless.
+      and tool names) is not added twice: offering a duplicate is a no-op, so a rerun after a
+      failure is harmless.
     - `pending` returns that user's held candidates, oldest first.
     - A blank user id raises `PermanentAdapterError`.
     - It never writes or promotes skills.

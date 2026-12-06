@@ -76,5 +76,12 @@ class ReflectKit:
         self.sink = InMemoryTrajectorySink()
         self.feedback = InMemoryFeedbackRecorder()
         self.reflect = Reflect(
-            index, reflector, self.remember_fact, router, self.sink, self.feedback, **options
+            index,
+            reflector,
+            self.remember_fact,
+            router,
+            self.sink,
+            self.feedback,
+            self.guard,
+            **options,
         )

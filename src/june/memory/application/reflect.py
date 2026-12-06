@@ -3,7 +3,8 @@
 One `Reflector` call per batch proposes Facts, Lessons, user model updates and trajectory
 candidates. The output is untrusted: secrets are skipped, every record goes through Gate 3
 (`RememberFact` checks, `MemoryRouter` sanitizes) with the batch's newest Episode as its
-`source_episode`, and trajectory candidates only go to the `TrajectorySink`, never to skills.
+`source_episode`, and trajectory candidates (secrets dropped, summaries sanitized) only go to the
+`TrajectorySink`, never to skills.
 """
 
 import asyncio
@@ -35,6 +36,7 @@ from june.memory.ports import (
     SearchFilter,
     TrajectorySink,
     VectorIndex,
+    WriteGuard,
 )
 from june.observability import get_logger
 from june.observability.redaction import redact_text
@@ -47,6 +49,7 @@ USER_MODEL_IMPORTANCE = 0.7
 _PENDING_EPISODES = SearchFilter(kind="episode", episode_status=EpisodeStatus.PENDING)
 _ACTIVE_FACTS = SearchFilter(kind="fact", active_only=True)
 MAX_KNOWN_RECORDS = 100
+MAX_LESSON_WINDOW = 200
 MAX_SIGNALS = 50
 MAX_BATCH_CHARS = 8000
 # Per-episode formatting a reflector adds around each summary (bullet and newline).
@@ -116,6 +119,7 @@ class Reflect:
         router: MemoryRouter,
         sink: TrajectorySink,
         feedback: FeedbackRecorder,
+        guard: WriteGuard,
         max_batch_chars: int = MAX_BATCH_CHARS,
     ) -> None:
         if max_batch_chars < 1:
@@ -126,6 +130,7 @@ class Reflect:
         self._router = router
         self._sink = sink
         self._feedback = feedback
+        self._guard = guard
         self._max_batch_chars = max_batch_chars
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -144,7 +149,7 @@ class Reflect:
 
     async def _reflect(self, user_id: str) -> ReflectionResult:
         pending = await self._index.list(user_id, _PENDING_EPISODES)
-        lesson_episodes = _lesson_episodes(pending)
+        lesson_episodes = _newest_lessons(pending)
         lesson_texts = {normalize_text(episode.summary) for episode in lesson_episodes}
         result = EMPTY_RESULT
         for batch in _batches(_reflectable(pending), self._max_batch_chars):
@@ -252,13 +257,24 @@ class Reflect:
     async def _offer(
         self, user_id: str, candidates: Sequence[TrajectoryCandidate], episodes: Sequence[Episode]
     ) -> int:
-        if not candidates:
-            return 0
         sources = tuple(episode.id for episode in episodes)
-        await self._sink.offer(
-            user_id, [replace(candidate, source_episodes=sources) for candidate in candidates]
-        )
-        return len(candidates)
+        clean: list[TrajectoryCandidate] = []
+        for candidate in candidates:
+            summary = await self._clean_summary(candidate.summary)
+            if summary is not None:
+                clean.append(replace(candidate, summary=summary, source_episodes=sources))
+        if clean:
+            await self._sink.offer(user_id, clean)
+        return len(clean)
+
+    async def _clean_summary(self, summary: str) -> str | None:
+        """The summary through Gate 3, or None when it holds a secret or is denied."""
+        if contains_secret(summary):
+            return None
+        try:
+            return await self._guard.sanitize(summary)
+        except SafetyDenied:
+            return None
 
 
 async def _tally[T](
@@ -280,12 +296,15 @@ def _reflectable(entries: Sequence[IndexEntry]) -> list[IndexEntry]:
     ]
 
 
-def _lesson_episodes(entries: Sequence[IndexEntry]) -> list[Episode]:
-    return [
+def _newest_lessons(entries: Sequence[IndexEntry]) -> list[Episode]:
+    """The newest `MAX_LESSON_WINDOW` pending Lesson Episodes, newest first."""
+    lessons = [
         entry.item
         for entry in entries
         if isinstance(entry.item, Episode) and entry.item.type is MemoryType.LESSON
     ]
+    lessons.sort(key=lambda episode: (episode.created_at, episode.id), reverse=True)
+    return lessons[:MAX_LESSON_WINDOW]
 
 
 def _batches(entries: Sequence[IndexEntry], limit: int) -> list[list[IndexEntry]]:

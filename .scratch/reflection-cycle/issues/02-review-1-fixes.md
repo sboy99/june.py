@@ -1,6 +1,6 @@
 # 02: Review 1 fixes
 
-Status: ready-for-agent
+Status: closed
 Blocked by: none
 
 From `.scratch/reflection-cycle/spec.md`, "Review 1" (SHIP-523):

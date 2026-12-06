@@ -69,3 +69,16 @@ Writing or promoting skills (R1.10, R1.11); changing SOUL.md or the personality 
 | Spec | Port shape | `Reflector.reflect` replaces `Summarizer.distill` | auto | One model call per batch, avoids two ports |
 | Spec | Job kind | `consolidate` stays stored value, `reflect` accepted | auto | No Job migration |
 | Spec | Lesson dedupe | Normalized text | auto | Lessons have no Profile key |
+| Build | Reflector provider default | `auto` (follows summarizer provider), plus `none` and `openai` | auto | Keeps an openai summarizer producing Facts as today |
+| Build | Reflector model fallback | `JUNE_REFLECTOR_MODEL`, then distill model, then summarizer model | auto | Distill setting stays useful |
+| Build | Old env var | `JUNE_REFLECT_EVERY_N_EPISODES` wins; `JUNE_CONSOLIDATE_EVERY_N_EPISODES` fallback | auto | Spec: deprecated alias |
+| Build | `source_episode` value | Newest Episode of the batch; trajectories get all batch ids | auto | Field holds one id; model ids never trusted |
+| Build | Lesson Episodes in reflection | Excluded from input and `pending_count`; stay pending | auto | Avoids reflecting on own output |
+| Build | Lesson dedupe | Normalized text vs pending lessons and this run | auto | Spec |
+| Build | Reserved key on fact candidate | Key removed, plain Fact stored | auto | Keys exclusive to user model |
+| Build | `facts_skipped` | Counts skipped candidates of all kinds | auto | No JobRun schema change |
+| Build | Lesson and user-model importance | 0.7 named constant | auto | Judgement call |
+| Build | Signal read failure | Warn, continue without signals; newest 50 | auto | Signals are context only |
+| Build | Sink offer failure | Propagates, batch stays pending | auto | Sink is a store |
+| Build | Job kind alias | `JobKind.REFLECT`; `consolidate` stays stored value | auto | No migration |
+| Build | Eval driver | `reflect_before` case flag; Reflector on only with openai provider | auto | Matches extractor eval flag |

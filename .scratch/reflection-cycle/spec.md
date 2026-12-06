@@ -103,3 +103,17 @@ Changed: ticket 02 opened.
 | Fix 1 | Where `Reflect` gets its guard | New required `guard: WriteGuard` constructor argument | auto | Same Gate 3 instance already built in the composition root |
 | Fix 1 | Capping lessons | List pending, keep newest 200 lessons in memory | auto | `VectorIndex.list` has no limit; port change out of scope |
 | Fix 1 | Trajectory checks | `contains_secret`, then `guard.sanitize` | auto | Same pair as fact and lesson paths |
+
+## Review 2
+
+Found (fresh reviewer, read-only; `make check` green): no blockers, no should-fix. Review 1 items verified fixed. Nits (no ticket):
+- Batch 2+ `known` records omit lessons stored by batch 1 in the same run (a non-exact re-proposal could near-duplicate).
+- After a failed run, a rerun counts re-offered trajectories in `trajectories_offered` though the sink drops them (count only).
+- Lesson dedupe compares raw candidate text with the sanitized stored summary (a rerun after a mid-batch failure could store a PII-redacted lesson twice).
+- `_locks` never pruned.
+
+Decided: no ticket for nits; loop ends after round 2.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 2 | Nits | Left, listed in PR | auto | None breaks an acceptance criterion |

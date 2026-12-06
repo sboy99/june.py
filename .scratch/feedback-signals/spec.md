@@ -117,3 +117,11 @@ Decided: the loop limit (3 rounds) is reached, so no ticket 05. Left unresolved 
 | Phase | Question | Answer | By | Why |
 |---|---|---|---|---|
 | Review 3 | Single-word corrections missed | Unresolved; stop loop, draft PR | auto | Factory rule: 3 rounds max |
+
+## Review 3 follow-up
+
+Fixed after the PR opened, at the user's request ("fix it"): `_CONTENT` now needs one word, not two, that is not a closer; the closer list gained late, enough, nothing, cool, sure, right, true, hard, easy, sorry. "No, it's Pune", "No, it is Pune", "Actually it is Pune" are corrections again; "No, it's late/ok/enough/cool" and "No, I'm sorry" are not. Tests added.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 3 | Single-word corrections missed | Fixed: one non-closer word, closers extended | user | "fix it" |

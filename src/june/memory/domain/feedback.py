@@ -19,9 +19,12 @@ REPHRASE_MIN = 0.3
 MAX_NOTE_CHARS = 500
 IMPORTANCE_STEP = 0.1
 _WORD = re.compile(r"\w+")
-_CLOSERS = r"fine|good|ok|okay|all|great|perfect|alright|done|thanks?|thank|welcome|pleasure"
-# A correcting clause must carry content: at least two words, the first not a closer.
-_CONTENT = rf"(?!(?:{_CLOSERS})\b)\w+(?:\W+\w+)+"
+_CLOSERS = (
+    r"fine|good|ok|okay|all|great|perfect|alright|done|thanks?|thank|welcome|pleasure"
+    r"|late|enough|nothing|cool|sure|right|true|hard|easy|sorry"
+)
+# A correcting clause must carry content: at least one word, and it is not a closer.
+_CONTENT = rf"(?!(?:{_CLOSERS})\b)\w+"
 _CORRECTING_CLAUSE = r"(?:it'?s|it\s+is|that'?s|i\s+said|i'?m|i\s+am|my)"
 _CORRECTION_START = re.compile(
     rf"^(?:no[,.]?\s+(?:i\s+meant\b|{_CORRECTING_CLAUSE}\s+{_CONTENT})"
@@ -114,9 +117,9 @@ def word_overlap(first: str, second: str) -> float:
 def is_correction(message: str) -> bool:
     """True when the message is a correcting clause ("no, I meant Pune", "actually it's Pune").
 
-    A bare "no," or "actually" is not enough: the clause needs two words of content that do not
-    open with a closer ("No, it's fine"). "I meant" and "that's wrong" count only at the start
-    or after "no,".
+    A bare "no," or "actually" is not enough: the clause needs content that does not open
+    with a closer ("No, it's fine", "No, it's late"), so "No, it's Pune" counts.
+    "I meant" and "that's wrong" count only at the start or after "no,".
     """
     text = " ".join(message.lower().replace("\u2019", "'").split())
     return bool(_CORRECTION_START.match(text) or _CORRECTION_PHRASE.match(text))

@@ -100,3 +100,6 @@ Changed: ticket 02 opened.
 | Review 1 | Trajectory secrets | Drop secret candidates, sanitize through Gate 3 guard | auto | Summaries become skills later |
 | Review 1 | Lesson growth | Cap window at newest 200, document no expiry | auto | Avoids a retention-policy data-model change |
 | Review 1 | Sink idempotency | Port docs and contract test require duplicate offer is a no-op | auto | Rerun safety |
+| Fix 1 | Where `Reflect` gets its guard | New required `guard: WriteGuard` constructor argument | auto | Same Gate 3 instance already built in the composition root |
+| Fix 1 | Capping lessons | List pending, keep newest 200 lessons in memory | auto | `VectorIndex.list` has no limit; port change out of scope |
+| Fix 1 | Trajectory checks | `contains_secret`, then `guard.sanitize` | auto | Same pair as fact and lesson paths |

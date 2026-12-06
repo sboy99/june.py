@@ -131,12 +131,21 @@ class Settings(BaseSettings):
     summarizer_api_key: SecretStr | None = None
     summarizer_base_url: str | None = None
     summarizer_json_mode: bool = True
+    # auto follows the summarizer: openai when `summarizer_provider` is openai, else none.
+    reflector_provider: Literal["auto", "none", "openai"] = "auto"
+    reflector_model: str | None = None
+    reflector_api_key: SecretStr | None = None
+    reflector_base_url: str | None = None
     extractor_provider: Literal["none", "openai"] = "none"
     extractor_model: str = "gpt-4o-mini"
     extractor_api_key: SecretStr | None = None
     extractor_base_url: str | None = None
     consolidate_every_n_episodes: int = Field(
         default=DEFAULT_CONSOLIDATE_EVERY_N_EPISODES, ge=1, le=MAX_CONSOLIDATE_EVERY_N_EPISODES
+    )
+    # JUNE_REFLECT_EVERY_N_EPISODES wins; JUNE_CONSOLIDATE_EVERY_N_EPISODES is the fallback.
+    reflect_every_n_episodes: int | None = Field(
+        default=None, ge=1, le=MAX_CONSOLIDATE_EVERY_N_EPISODES
     )
     recall_weight_relevance: float = Field(default=DEFAULT_RECALL_WEIGHT_RELEVANCE, ge=0)
     recall_weight_recency: float = Field(default=DEFAULT_RECALL_WEIGHT_RECENCY, ge=0)
@@ -262,6 +271,33 @@ class Settings(BaseSettings):
         return self.summarizer_base_url or self.llm_base_url
 
     @property
+    def effective_reflector_provider(self) -> Literal["none", "openai"]:
+        """The Reflector provider; by default it follows the summarizer provider."""
+        if self.reflector_provider != "auto":
+            return self.reflector_provider
+        return "openai" if self.summarizer_provider == "openai" else "none"
+
+    @property
+    def effective_reflector_model(self) -> str:
+        """The Reflector model, falling back to the distill model, then the summarizer model."""
+        return self.reflector_model or self.summarizer_distill_model or self.summarizer_model
+
+    @property
+    def effective_reflector_api_key(self) -> SecretStr | None:
+        """The Reflector key, falling back to the summarizer's (and so the LLM key)."""
+        return self.reflector_api_key or self.effective_summarizer_api_key
+
+    @property
+    def effective_reflector_base_url(self) -> str | None:
+        """The Reflector base URL, falling back to the summarizer's (and so the LLM URL)."""
+        return self.reflector_base_url or self.effective_summarizer_base_url
+
+    @property
+    def effective_reflect_every_n_episodes(self) -> int:
+        """Pending Episodes that trigger reflection (new variable first, old one as fallback)."""
+        return self.reflect_every_n_episodes or self.consolidate_every_n_episodes
+
+    @property
     def effective_extractor_api_key(self) -> SecretStr | None:
         """The extractor key, falling back to the summarizer's (and so the LLM key)."""
         return self.extractor_api_key or self.effective_summarizer_api_key
@@ -296,6 +332,17 @@ class Settings(BaseSettings):
             raise ValueError("JUNE_SUMMARIZER_API_KEY is required when summarizer_provider=openai")
         if not self.summarizer_model.strip():
             raise ValueError("JUNE_SUMMARIZER_MODEL is required when summarizer_provider=openai")
+        return self
+
+    @model_validator(mode="after")
+    def _require_credentials_for_real_reflector(self) -> Self:
+        if self.effective_reflector_provider == "none":
+            return self
+        key = self.effective_reflector_api_key
+        if key is None or not key.get_secret_value().strip():
+            raise ValueError("JUNE_REFLECTOR_API_KEY is required when reflector_provider=openai")
+        if not self.effective_reflector_model.strip():
+            raise ValueError("JUNE_REFLECTOR_MODEL is required when reflector_provider=openai")
         return self
 
     @model_validator(mode="after")

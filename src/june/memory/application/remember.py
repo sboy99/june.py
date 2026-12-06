@@ -61,6 +61,7 @@ class RememberFact:
         importance: float = DEFAULT_IMPORTANCE,
         supersede_id: str | None = None,
         key_supersedes_source: str | None = None,
+        source_episode: str | None = None,
     ) -> Fact:
         if self._guard is not None:
             await self._guard.check(text)
@@ -74,6 +75,7 @@ class RememberFact:
             profile_key=profile_key,
             type=type,
             importance=importance,
+            source_episode=source_episode,
         )
         existing_entries = await self._index.list(user_id, _ACTIVE_FACTS)
         existing = [entry.item for entry in existing_entries if isinstance(entry.item, Fact)]
@@ -125,6 +127,7 @@ class RememberEpisode:
         session_id: str,
         type: MemoryType = MemoryType.FACT,
         importance: float = DEFAULT_IMPORTANCE,
+        source_episode: str | None = None,
     ) -> Episode:
         if self._guard is not None:
             await self._guard.check(summary)
@@ -136,6 +139,7 @@ class RememberEpisode:
             session_id=session_id,
             type=type,
             importance=importance,
+            source_episode=source_episode,
         )
         [vector] = await self._embedder.embed([episode.summary], role="document")
         await self._index.upsert(

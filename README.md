@@ -45,7 +45,7 @@ JUNE_LLM_API_KEY=<your key>
 JUNE_LLM_BASE_URL=<optional, any OpenAI-compatible endpoint>
 ```
 
-`.env.example` lists every `JUNE_*` setting with comments (embedder, summarizer, sandbox, MCP servers, Sub-agents, Scheduler). Without a real summarizer (`JUNE_SUMMARIZER_PROVIDER=openai`) Consolidation never stores Facts. A missing key or model stops startup with exit code 3.
+`.env.example` lists every `JUNE_*` setting with comments (embedder, summarizer, sandbox, MCP servers, Sub-agents, Scheduler). Without a model Reflector (`JUNE_REFLECTOR_PROVIDER=openai`, or `auto` with `JUNE_SUMMARIZER_PROVIDER=openai`) Reflection never stores Facts, Lessons or user model updates. A missing key or model stops startup with exit code 3.
 
 ## CLI
 

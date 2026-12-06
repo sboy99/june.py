@@ -12,6 +12,7 @@ from evals.report import CaseResult, RunReport, current_git_sha
 from evals.soul import read_soul
 from june.agent import Agent, build_agent
 from june.config import Settings, load_settings
+from june.conversation import Session
 from june.memory import Episode, EventKind, Fact, FeedbackKind, Skill
 from june.memory.ports import SearchFilter
 from june.shared import ConfigError
@@ -32,13 +33,14 @@ def _case_settings(
     root: Path,
     *,
     extractor: bool = False,
+    reflector: bool = False,
     emotions_enabled: bool = True,
 ) -> Settings:
     """`base` with persona, data and workspace pinned to `root`.
 
     A case that needs the Memory extractor turns it on only when the chat model is a real
     one (its key is reused); offline the extractor stays off and the case fails like any
-    other case that needs a real model.
+    other case that needs a real model. The same holds for the Reflector (`reflect_before`).
     """
     update: dict[str, object] = {
         "persona_path": persona,
@@ -48,6 +50,8 @@ def _case_settings(
     }
     if extractor and base.llm_provider == "openai":
         update["extractor_provider"] = "openai"
+    if reflector and base.llm_provider == "openai":
+        update["reflector_provider"] = "openai"
     return base.model_copy(update=update)
 
 
@@ -73,6 +77,13 @@ async def _skill_rates(case: EvalCase, app: Agent) -> tuple[tuple[str, float | N
     )
 
 
+async def _end_and_reflect(app: Agent, session: Session) -> None:
+    """End the Session (its Episode is stored in the background), then run one reflection."""
+    app.chat_service.end_session(session)
+    await app.chat_service.drain()
+    await app.reflect.execute(app.settings.user_id)
+
+
 async def _drive(case: EvalCase, app: Agent) -> Observation:
     user_id = app.settings.user_id
     session = await app.chat_service.start_session(user_id)
@@ -87,7 +98,10 @@ async def _drive(case: EvalCase, app: Agent) -> Observation:
     reply = None
     reply_ms: list[float] = []
     for number, message in enumerate(case.turns):
-        if number in case.new_session_before:
+        if number in case.reflect_before:
+            await _end_and_reflect(app, session)
+            session = await app.chat_service.start_session(user_id)
+        elif number in case.new_session_before:
             session = await app.chat_service.start_session(user_id)
         started = time.perf_counter()
         reply = await app.chat_service.chat(session, message)
@@ -125,6 +139,7 @@ async def run_case(case: EvalCase, persona: Path, base: Settings) -> CaseResult:
                         persona,
                         root,
                         extractor=case.extractor,
+                        reflector=bool(case.reflect_before),
                         emotions_enabled=case.emotions_enabled,
                     )
                 ),

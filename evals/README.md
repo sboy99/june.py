@@ -84,3 +84,7 @@ embedder, so it is offline and deterministic. It prints recall@5 and MRR for the
 exact-match subset and each category. `tests/unit/test_retrieval_eval.py` checks the result.
 `make bench-recall` is an opt-in latency benchmark of `Recall` at 100k records (p95 under 50 ms);
 it is not part of `make check`.
+
+## Reflection case
+
+`"reflect_before": [2]` ends the current Session before turn 2 (counting from 0), waits for its Episode to be stored, runs one reflection (`Agent.reflect`) and starts a new Session, so only reflected memory carries over. The Reflector is a model (`JUNE_REFLECTOR_PROVIDER=openai`, key and URL reused from the chat model) when `JUNE_LLM_PROVIDER=openai`; with the mock model it stays off and the case fails like any case that needs a real model. The shipped case has a failure repeat, a Lesson written and the next similar task recall it.

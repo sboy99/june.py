@@ -17,10 +17,10 @@ VALID = {
 }
 
 
-def test_the_shipped_cases_cover_five_categories_with_twenty_one_cases():
+def test_the_shipped_cases_cover_five_categories_with_twenty_two_cases():
     cases = load_cases(CASES_DIR)
 
-    assert len(cases) == 21
+    assert len(cases) == 22
     assert {c.category for c in cases} == {"memory", "tools", "refusal", "persona", "tone"}
     assert all(validate_check(check) is None for c in cases for check in c.checks)
 

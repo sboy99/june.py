@@ -64,6 +64,19 @@ from june.memory.domain.record import (
     Affect,
     MemoryType,
 )
+from june.memory.domain.reflection import (
+    MAX_FACTS_PER_RUN,
+    MAX_LESSONS_PER_RUN,
+    MAX_TRAJECTORIES_PER_RUN,
+    MAX_USER_MODEL_PER_RUN,
+    MIN_REFLECT_CONFIDENCE,
+    USER_MODEL_KEYS,
+    FactCandidate,
+    LessonCandidate,
+    Reflection,
+    TrajectoryCandidate,
+    UserModelCandidate,
+)
 from june.memory.domain.routing import (
     DEFAULT_CANDIDATE_SOURCE,
     MemoryCandidate,
@@ -87,6 +100,17 @@ from june.memory.domain.rules import (
 from june.memory.domain.types import Episode, EpisodeStatus, Fact, Skill, normalize_text
 
 __all__ = [
+    "MAX_FACTS_PER_RUN",
+    "MAX_LESSONS_PER_RUN",
+    "MAX_TRAJECTORIES_PER_RUN",
+    "MAX_USER_MODEL_PER_RUN",
+    "MIN_REFLECT_CONFIDENCE",
+    "USER_MODEL_KEYS",
+    "FactCandidate",
+    "LessonCandidate",
+    "Reflection",
+    "TrajectoryCandidate",
+    "UserModelCandidate",
     "EXPLICIT_KINDS",
     "EXTRACTION_KINDS",
     "IMPORTANCE_STEP",

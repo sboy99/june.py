@@ -2,9 +2,9 @@
 
 `end_session` schedules a background task and returns at once. The task stores
 the transcript as a pending Episode and, once a user has at least N pending
-Episodes, runs Consolidation outside the per-user lock (storing the next Episode
-never waits for a model call; one Consolidation runs per user at a time). The
-count is read from the index, so it survives restarts. A failed Consolidation is
+Episodes, runs Reflection outside the per-user lock (storing the next Episode
+never waits for a model call; one Reflection runs per user at a time). The
+count is read from the index, so it survives restarts. A failed Reflection is
 retried only after a per-user cooldown that doubles with each consecutive failure
 (a permanent adapter error waits the longest), so a broken model endpoint is not
 called on every ended Session.
@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from june.conversation import Session
-from june.memory import ConsolidationResult, Episode, TranscriptTurn
+from june.memory import Episode, ReflectionResult, TranscriptTurn
 from june.observability import ensure_trace, get_logger
 from june.shared import AgentError, DomainError, IdGenerator, PermanentAdapterError
 
@@ -37,10 +37,10 @@ class ConversationRemembering(Protocol):
     ) -> Episode: ...
 
 
-class Consolidating(Protocol):
-    """Matches `Consolidate`: turn a user's pending Episodes into Facts."""
+class Reflecting(Protocol):
+    """Matches `Reflect`: reflect on a user's pending Episodes."""
 
-    async def execute(self, user_id: str) -> ConsolidationResult: ...
+    async def execute(self, user_id: str) -> ReflectionResult: ...
 
     async def pending_count(self, user_id: str) -> int: ...
 
@@ -57,12 +57,12 @@ def _transcript(session: Session) -> list[TranscriptTurn]:
 
 
 class SessionCloser:
-    """Stores ended Sessions as Episodes and triggers Consolidation at N pending Episodes."""
+    """Stores ended Sessions as Episodes and triggers Reflection at N pending Episodes."""
 
     def __init__(
         self,
         remember_conversation: ConversationRemembering,
-        consolidate: Consolidating,
+        reflect: Reflecting,
         every_n_episodes: int = DEFAULT_EVERY_N_EPISODES,
         clock: Callable[[], float] = time.monotonic,
         ids: IdGenerator | None = None,
@@ -70,11 +70,11 @@ class SessionCloser:
         if every_n_episodes < 1:
             raise DomainError("every_n_episodes must be at least 1")
         self._remember = remember_conversation
-        self._consolidate = consolidate
+        self._reflect = reflect
         self._every_n = every_n_episodes
         self._clock = clock
         self._ids = ids
-        self._consolidating: set[str] = set()
+        self._reflecting: set[str] = set()
         self._failures: dict[str, int] = {}
         self._retry_at: dict[str, float] = {}
         self._locks: dict[str, asyncio.Lock] = {}
@@ -102,7 +102,7 @@ class SessionCloser:
         async with lock:
             stored = await self._store_episode(session)
         if stored:
-            await self._consolidate_if_due(session.user_id)
+            await self._reflect_if_due(session.user_id)
 
     async def _store_episode(self, session: Session) -> bool:
         try:
@@ -117,25 +117,25 @@ class SessionCloser:
             return False
         return True
 
-    async def _consolidate_if_due(self, user_id: str) -> None:
-        if user_id in self._consolidating or self._clock() < self._retry_at.get(user_id, 0.0):
+    async def _reflect_if_due(self, user_id: str) -> None:
+        if user_id in self._reflecting or self._clock() < self._retry_at.get(user_id, 0.0):
             return
-        self._consolidating.add(user_id)
+        self._reflecting.add(user_id)
         try:
-            if await self._consolidate.pending_count(user_id) < self._every_n:
+            if await self._reflect.pending_count(user_id) < self._every_n:
                 return
-            await self._consolidate.execute(user_id)
+            await self._reflect.execute(user_id)
         except AgentError as exc:
-            _log.warning("consolidation failed: %s", exc.code)
+            _log.warning("reflection failed: %s", exc.code)
             self._back_off(user_id, permanent=isinstance(exc, PermanentAdapterError))
         except Exception:
-            _log.exception("consolidation raised an unexpected exception")
+            _log.exception("reflection raised an unexpected exception")
             self._back_off(user_id, permanent=False)
         else:
             self._failures.pop(user_id, None)
             self._retry_at.pop(user_id, None)
         finally:
-            self._consolidating.discard(user_id)
+            self._reflecting.discard(user_id)
 
     def _back_off(self, user_id: str, *, permanent: bool) -> None:
         failures = self._failures.get(user_id, 0) + 1

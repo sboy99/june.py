@@ -17,7 +17,11 @@ class JobKind(StrEnum):
     """What a Job does when it runs."""
 
     PROMPT = "prompt"
-    CONSOLIDATE = "consolidate"
+    CONSOLIDATE = "consolidate"  # stored value of the reflection Job (ADR 0035)
+    REFLECT = "reflect"  # accepted alias of `consolidate`
+
+
+REFLECT_KINDS = frozenset({JobKind.CONSOLIDATE, JobKind.REFLECT})
 
 
 @dataclass(frozen=True)
@@ -48,7 +52,7 @@ class Job:
             require_utc(self.last_run_at, "last run time")
 
     def _validate_prompt(self) -> None:
-        if self.kind is JobKind.CONSOLIDATE:
+        if self.kind in REFLECT_KINDS:
             if self.prompt:
                 raise DomainError("a consolidate job must have an empty prompt")
             return

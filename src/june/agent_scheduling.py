@@ -4,7 +4,7 @@ from june.agent_tooling import build_agent_loop
 from june.config import Settings
 from june.llm import ChatModel
 from june.runtime import ChatService, ToolRunner
-from june.scheduling import ConsolidationPort, JobRunner, JobStore, RunStore, SessionDeleter
+from june.scheduling import JobRunner, JobStore, ReflectionPort, RunStore, SessionDeleter
 from june.shared import Clock, IdGenerator
 
 
@@ -22,7 +22,7 @@ def build_job_runner(
     chat_service: ChatService,
     chat_model: ChatModel,
     tools: ToolRunner,
-    consolidation: ConsolidationPort,
+    reflection: ReflectionPort,
     sessions: SessionDeleter,
     job_store: JobStore,
     run_store: RunStore,
@@ -33,7 +33,7 @@ def build_job_runner(
     """The Job runner, chatting through the Chat service with a loop under the scheduled Budget."""
     return JobRunner(
         chat=scheduled_chat(chat_service, chat_model, tools, settings),
-        consolidation=consolidation,
+        reflection=reflection,
         sessions=sessions,
         jobs=job_store,
         runs=run_store,

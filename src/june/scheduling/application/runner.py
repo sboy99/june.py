@@ -11,7 +11,7 @@ from june.conversation import Session
 from june.observability import ensure_trace, get_logger
 from june.runtime import ChatReply, LoopStop
 from june.scheduling.application.tick import tick
-from june.scheduling.domain.job import ClaimedJob, JobKind
+from june.scheduling.domain.job import REFLECT_KINDS, ClaimedJob
 from june.scheduling.domain.run import (
     OUTCOME_CONSOLIDATED,
     OUTCOME_FAILED,
@@ -36,8 +36,8 @@ class ChatPort(Protocol):
     async def chat(self, session: Session, message: str) -> ChatReply: ...
 
 
-class ConsolidationCounts(Protocol):
-    """The counts a Consolidation reports."""
+class ReflectionCounts(Protocol):
+    """The counts a Reflection reports."""
 
     @property
     def episodes_consolidated(self) -> int: ...
@@ -49,10 +49,10 @@ class ConsolidationCounts(Protocol):
     def facts_skipped(self) -> int: ...
 
 
-class ConsolidationPort(Protocol):
-    """What the runner needs of Consolidation."""
+class ReflectionPort(Protocol):
+    """What the runner needs of Reflection."""
 
-    async def execute(self, user_id: str) -> ConsolidationCounts: ...
+    async def execute(self, user_id: str) -> ReflectionCounts: ...
 
 
 class SessionDeleter(Protocol):
@@ -72,19 +72,19 @@ class _At:
 
 
 class JobRunner:
-    """Runs due Jobs through the Chat service (`prompt`) or Consolidation (`consolidate`).
+    """Runs due Jobs through the Chat service (`prompt`) or Reflection (`consolidate` or `reflect`).
 
     A run whose Loop stop is not `answered` (budget, loop, model error, safety denial,
     `truncated`) is recorded with that stop and logged as a warning, like a `failed` run.
     Nothing is retried, and no failure stops other runs or the runner. Scheduled sessions
-    are never ended, so they store no Episode and do not count toward Consolidation.
+    are never ended, so they store no Episode and do not count toward Reflection.
     """
 
     def __init__(
         self,
         *,
         chat: ChatPort,
-        consolidation: ConsolidationPort,
+        reflection: ReflectionPort,
         sessions: SessionDeleter,
         jobs: JobStore,
         runs: RunStore,
@@ -93,7 +93,7 @@ class JobRunner:
         config: SchedulerConfig,
     ) -> None:
         self._chat = chat
-        self._consolidation = consolidation
+        self._reflection = reflection
         self._sessions = sessions
         self._jobs = jobs
         self._runs = runs
@@ -107,7 +107,7 @@ class JobRunner:
         """A new runner with the same settings and stores but another chat port."""
         return JobRunner(
             chat=chat,
-            consolidation=self._consolidation,
+            reflection=self._reflection,
             sessions=self._sessions,
             jobs=self._jobs,
             runs=self._runs,
@@ -181,8 +181,8 @@ class JobRunner:
     async def _execute(self, claimed: ClaimedJob, run: JobRun) -> JobRun:
         try:
             async with asyncio.timeout(self._config.run_timeout_seconds):
-                if claimed.job.kind is JobKind.CONSOLIDATE:
-                    return await self._consolidate(claimed, run)
+                if claimed.job.kind in REFLECT_KINDS:
+                    return await self._reflect(claimed, run)
                 session = await self._chat.start_session(claimed.job.user_id)
                 run = replace(run, session_id=session.id)
                 return await self._prompt(claimed, run, session)
@@ -202,8 +202,8 @@ class JobRunner:
         reply = await self._chat.chat(session, claimed.job.prompt)
         return self._ended(run, reply.stop.value, error_code=reply.error_code)
 
-    async def _consolidate(self, claimed: ClaimedJob, run: JobRun) -> JobRun:
-        result = await self._consolidation.execute(claimed.job.user_id)
+    async def _reflect(self, claimed: ClaimedJob, run: JobRun) -> JobRun:
+        result = await self._reflection.execute(claimed.job.user_id)
         return replace(
             self._ended(run, OUTCOME_CONSOLIDATED),
             episodes_consolidated=result.episodes_consolidated,

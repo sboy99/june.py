@@ -82,3 +82,21 @@ Writing or promoting skills (R1.10, R1.11); changing SOUL.md or the personality 
 | Build | Sink offer failure | Propagates, batch stays pending | auto | Sink is a store |
 | Build | Job kind alias | `JobKind.REFLECT`; `consolidate` stays stored value | auto | No migration |
 | Build | Eval driver | `reflect_before` case flag; Reflector on only with openai provider | auto | Matches extractor eval flag |
+
+## Review 1
+
+Found (fresh reviewer, read-only; `make check` green): no blockers, 3 should-fix.
+- Should-fix 1: trajectory candidates skip the secret check and Gate 3 (`reflect.py` `_offer`); a secret or injected text in a summary would sit in the sink for R1.10.
+- Should-fix 2: lesson Episodes stay pending forever and every run loads all of them for dedupe and `known`; unbounded growth and slower runs.
+- Should-fix 3: the `TrajectorySink` port docs and contract test do not require an idempotent `offer`; a rerun after a failure re-offers candidates.
+- Nits (no ticket): provenance is the newest Episode of a batch (note as known limitation in the ADR); `_locks` never pruned; lock is in-process only, so two processes can duplicate lessons (document in ADR); lesson dedupe compares unsanitized text; `facts_skipped` mixes kinds; signal notes go to the model unredacted (same as the Extractor).
+
+Decided: all three should-fix go in ticket 02. Should-fix 2: cap the lesson dedupe and `known` window at the newest 200 pending lessons and record the no-expiry trade-off in ADR 0035 (no retention-policy change). The nit items about provenance and the in-process lock go into ADR 0035 as known limitations.
+
+Changed: ticket 02 opened.
+
+| Phase | Question | Answer | By | Why |
+|---|---|---|---|---|
+| Review 1 | Trajectory secrets | Drop secret candidates, sanitize through Gate 3 guard | auto | Summaries become skills later |
+| Review 1 | Lesson growth | Cap window at newest 200, document no expiry | auto | Avoids a retention-policy data-model change |
+| Review 1 | Sink idempotency | Port docs and contract test require duplicate offer is a no-op | auto | Rerun safety |
